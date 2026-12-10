@@ -234,13 +234,13 @@ def plot_results(out_dir: Path, rows: list[dict], occupancy: list[dict]) -> None
     )
     for ax, scenario in zip(axes[0], scenarios):
         traces = defaultdict(list)
-        # Todas las repeticiones usan la misma secuencia y dan la misma ocupación.
+        # FIFO y LFU insertan las mismas entradas hasta llenar la caché.
+        # Después reemplazan una entrada por otra, sin cambiar la ocupación.
         for row in occupancy:
-            if row["scenario"] == scenario and row["repeat"] == 1 and row["capacity"]:
-                traces[row["policy"], row["capacity"]].append(row["occupancy_pct"])
-        for (policy, capacity), values in traces.items():
-            ax.plot(values, label=f"{policy.upper()} {capacity}", color=colors[policy],
-                    linestyle="-" if capacity == min(size for _, size in traces) else "--")
+            if row["scenario"] == scenario and row["repeat"] == 1 and row["policy"] == "fifo":
+                traces[row["capacity"]].append(row["occupancy_pct"])
+        for capacity, values in traces.items():
+            ax.step(range(len(values)), values, where="post", label=f"{capacity} (FIFO y LFU)")
         ax.set_title(scenario.replace("_", " "))
         ax.set_xlabel("Solicitudes completadas")
         ax.set_ylim(0, 105)

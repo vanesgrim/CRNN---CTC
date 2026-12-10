@@ -128,11 +128,13 @@ reemplazar, en orden de llegada.
 
 ### Benchmark de caché
 
+La [guía de estructura](README_ESTRUCTURA.md) explica el entrenamiento y los cuatro escenarios del benchmark actual. El comando de esta sección reproduce la prueba Zipf.
+
 Desde la raíz del repositorio, con las dependencias instaladas, ejecuta:
 
 ```bash
 python -m unittest discover -s tests -v
-python scripts/benchmark_cache.py --capacities 16 32
+python scripts/benchmark_cache.py --scenarios zipf --capacities 16 32
 ```
 
 Se usan los pesos `checkpoints/crnn_best.pt` y las imágenes de validación de
