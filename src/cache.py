@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import sys
 from threading import Lock
 from time import perf_counter_ns
 from typing import Any, Callable
@@ -104,25 +103,3 @@ class RecognitionCache:
             write_ms = self._write_ns / self._writes / 1e6 if self._writes else None
             read_ms = self._read_ns / self._reads / 1e6 if self._reads else None
             return write_ms, read_ms
-
-    def estimated_bytes(self) -> int:
-        """Tamaño de la tabla y objetos retenidos, contando cada identidad una vez."""
-        seen = set()
-
-        def size(obj: Any) -> int:
-            if id(obj) in seen:
-                return 0
-            seen.add(id(obj))
-            total = sys.getsizeof(obj)
-            if isinstance(obj, dict):
-                total += sum(size(key) + size(value) for key, value in obj.items())
-            elif isinstance(obj, tuple):
-                total += sum(size(value) for value in obj)
-            return total
-
-        with self._lock:
-            return (
-                sys.getsizeof(self) + sys.getsizeof(self._lock)
-                + sys.getsizeof(vars(self)) + size(self._entries)
-                + size(self._hits) + size(self._misses) + size(self._evictions)
-            )

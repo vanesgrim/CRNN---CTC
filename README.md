@@ -58,45 +58,52 @@ export KAX_PORT="1883"
 python src/infer.py --source disk --input data/raw/imgs/val/00014_AN-07_6_YR.jpg --weights checkpoints/crnn_best.pt
 ```
 
-### B. Prueba individual de `kax` Cloud
+### B. Diagnóstico de fuentes y prueba de Kax Cloud
+
 ```bash
-python scripts/paso8b_prueba_kax_cloud.py
+python scripts/check_inference_sources.py
+```
+
+El diagnóstico utiliza disco, Kax SHM y un servidor HTTP local. La prueba de
+Kax Cloud requiere los servicios configurados con las variables `KAX_*`.
+```bash
+python scripts/test_kax_cloud.py
 ```
 
 ### C. Benchmark de jerarquía de memoria (12 KB a 10 MB) y *buffering* ($B = 2, 8, 32$)
 ```bash
-python scripts/paso9_benchmark_memoria_buffer.py \
+python scripts/benchmark_memory.py \
   --sizes-kb 12 1024 5120 10240 \
   --runs 20 \
   --cloud-runs 5 \
   --buffer-items 100 \
-  --out results/benchmark_memoria_buffer.json
+  --out results/benchmark_memoria_buffer_nuevo.json
 ```
 
 
 ### D. Prueba de *streaming* local de 3 GB con *buffer pool* reutilizable (2 MB y 4 MB)
 ```bash
-python scripts/paso10_streaming_buffer_pool.py \
+python scripts/benchmark_streaming.py \
   --total-gb 3.0 \
   --block-sizes-mb 2 4 \
   --pool-slots 2 8 \
   --pause-every 25 --pause-ms 80 \
   --skip-cloud \
-  --out results/benchmark_3gb_pool_intermitente.json
+  --out results/benchmark_3gb_pool_intermitente_nuevo.json
 ```
 
 ### Prueba de reciclaje de cuota en `kax` Cloud 
 ```bash
-python scripts/paso10_streaming_buffer_pool.py \
+python scripts/benchmark_streaming.py \
   --total-gb 0.01 --block-sizes-mb 2 --pool-slots 2 \
   --cloud-block-kb 980 --cloud-cycles 12 \
-  --out results/benchmark_cloud_reciclaje.json
+  --out results/benchmark_cloud_reciclaje_nuevo.json
 ```
 
 ---
 
 
-Todos los resultados se guardan automáticamente en formato JSON dentro de `results/`:
+Las nuevas corridas producen JSON en `results/`. Los resultados históricos están en:
 
 * `results/benchmark_memoria_buffer.json`
 * `results/benchmark_3gb_pool_intermitente.json`

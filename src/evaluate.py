@@ -15,18 +15,10 @@ if str(ROOT) not in sys.path:
 
 import cv2
 import numpy as np
-import torch
 
 from src.dataset import VALID_EXTS, parse_label_from_filename
 from src.infer import PlateRecognizer, resolve_regex
-
-
-def sync_device(device: torch.device) -> None:
-    """Sincroniza operaciones asíncronas de GPU (CUDA/MPS) para medir latencia real."""
-    if device.type == "cuda":
-        torch.cuda.synchronize()
-    elif device.type == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "synchronize"):
-        torch.mps.synchronize()
+from src.utils import sync_device
 
 
 def align_edits(target: str, pred: str) -> tuple[int, int, int, list[tuple[str, str]], list[str], list[str]]:

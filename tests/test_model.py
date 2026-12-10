@@ -4,9 +4,10 @@ import numpy as np
 import torch
 
 from src.dataset import CHAR_TO_IDX, NUM_CLASSES, is_two_line_plate, preprocess_plate
+from src.infer import resolve_regex
 from src.model import CRNN
 from src.train import compute_ctc_loss
-from src.utils import ctc_collapse
+from src.utils import ctc_collapse, evaluate_predictions, greedy_decode, postprocess_plate
 
 
 class ModelTests(TestCase):
@@ -34,6 +35,8 @@ class ModelTests(TestCase):
         self.assertEqual(ctc_collapse([d, 0, d]), "DD")
         logits = torch.full((1, 3, NUM_CLASSES), -5.0)
         logits[0, [0, 1, 2], [d, 0, d]] = 5
+        self.assertEqual(greedy_decode(logits)[0][0], "DD")
+        self.assertEqual(ctc_collapse([0, 0, 0]), "")
         logits.requires_grad_()
         loss = compute_ctc_loss(
             torch.nn.CTCLoss(blank=0), logits, torch.tensor([d, d]),
@@ -42,3 +45,16 @@ class ModelTests(TestCase):
         self.assertLess(loss.item(), 0.01)
         loss.backward()
         self.assertTrue(torch.isfinite(logits.grad).all())
+
+
+    def test_plate_accuracy_and_cer_include_each_edit_type(self):
+        predictions = ["074CV", "074CW", "07CV", "074CVX"]
+        self.assertEqual(
+            evaluate_predictions(predictions, ["074CV"] * 4),
+            {"plate_acc": 0.25, "cer": 0.15},
+        )
+
+    def test_postprocess_plate_uses_selected_format(self):
+        self.assertEqual(postprocess_plate(" 076-yr ", resolve_regex("es_uc3m")), ("076YR", True))
+        self.assertEqual(postprocess_plate("076YR", resolve_regex("es_full")), ("076YR", False))
+        self.assertEqual(postprocess_plate("??99--", resolve_regex("es_uc3m")), ("99", False))

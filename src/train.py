@@ -18,15 +18,7 @@ from torch.utils.data import DataLoader
 
 from src.dataset import NUM_CLASSES, PlateDataset, ctc_collate_fn
 from src.model import CRNN
-from src.utils import evaluate_predictions, greedy_decode
-
-
-def get_device() -> torch.device:
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    if torch.backends.mps.is_available():
-        return torch.device("mps")
-    return torch.device("cpu")
+from src.utils import evaluate_predictions, get_device, greedy_decode
 
 
 def compute_ctc_loss(

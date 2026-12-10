@@ -60,30 +60,12 @@ class CNNExtractor(nn.Module):
             nn.ReLU(inplace=True),
         )
 
-    def forward(self, x: torch.Tensor, mostrar_formas: bool = False) -> torch.Tensor:
-        if mostrar_formas:
-            print(f"Entrada (N, C, H, W): {tuple(x.shape)}")
-
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = self.bloque1(x)
-        if mostrar_formas:
-            print(f"Después Bloque 1:     {tuple(x.shape)}  (pool 2x2: H y W a la mitad)")
-
         x = self.bloque2(x)
-        if mostrar_formas:
-            print(f"Después Bloque 2:     {tuple(x.shape)}  (pool 2x2: W llega a T=32)")
-
         x = self.bloque3(x)
-        if mostrar_formas:
-            print(f"Después Bloque 3:     {tuple(x.shape)}  (pool 2x1: solo baja H)")
-
         x = self.bloque4(x)
-        if mostrar_formas:
-            print(f"Después Bloque 4:     {tuple(x.shape)}  (pool 2x1: solo baja H)")
-
         x = self.bloque5(x)
-        if mostrar_formas:
-            print(f"Después Bloque 5:     {tuple(x.shape)}  (conv 2x1 sin padding: H=1)")
-
         return x
 
 
@@ -117,18 +99,9 @@ class CRNN(nn.Module):
 
         self.fc = nn.Linear(512, num_classes)
 
-    def forward(self, x: torch.Tensor, mostrar_formas: bool = False) -> torch.Tensor:
-        mapa = self.cnn(x, mostrar_formas=mostrar_formas)
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        mapa = self.cnn(x)
         secuencia = mapa_a_secuencia(mapa)
-        if mostrar_formas:
-            print(f"Después mapa->sec.:   {tuple(secuencia.shape)}  (N, T=32, 512)")
-
         rnn_out, _ = self.rnn(secuencia)
-        if mostrar_formas:
-            print(f"Después BiLSTM:       {tuple(rnn_out.shape)}  (N, T=32, 256*2=512)")
-
         logits = self.fc(rnn_out)
-        if mostrar_formas:
-            print(f"Logits finales:       {tuple(logits.shape)}  (N, T=32, C=37 clases)")
-
         return logits

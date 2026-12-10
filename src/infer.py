@@ -18,7 +18,7 @@ import torch
 from src.cache import CACHE_POLICIES, RecognitionCache, image_cache_key
 from src.dataset import NUM_CLASSES, is_two_line_plate, preprocess_plate
 from src.model import CRNN
-from src.utils import greedy_decode, postprocess_plate
+from src.utils import get_device, greedy_decode, postprocess_plate
 
 # Patrones regex predefinidos para el Paso 8 (postprocesamiento)
 REGEX_PRESETS: dict[str, str | None] = {
@@ -27,14 +27,6 @@ REGEX_PRESETS: dict[str, str | None] = {
     "mx": r"^[A-Z]{3}[0-9]{3,4}[A-Z]?$",       # Formato común en México (ej. ABC1234 / ABC123A)
     "any": None,                               # Solo limpia caracteres no alfanuméricos
 }
-
-
-def get_device() -> torch.device:
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    if torch.backends.mps.is_available():
-        return torch.device("mps")
-    return torch.device("cpu")
 
 
 def resolve_regex(regex_arg: str | None) -> str | None:

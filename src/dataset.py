@@ -65,19 +65,6 @@ def aug_rotation(img: np.ndarray, angle: float | None = None) -> np.ndarray:
     return cv2.warpAffine(img, M, (w, h), borderMode=cv2.BORDER_REPLICATE)
 
 
-def aug_random_erasing(img: np.ndarray) -> np.ndarray:
-    """Tapa un rectángulo pequeño al azar para simular suciedad, tornillos u oclusiones."""
-    out = img.copy()
-    h, w = out.shape[:2]
-    erase_h = max(2, int(h * np.random.uniform(0.18, 0.35)))
-    erase_w = max(2, int(w * np.random.uniform(0.08, 0.16)))
-    y = int(np.random.randint(0, max(1, h - erase_h + 1)))
-    x = int(np.random.randint(0, max(1, w - erase_w + 1)))
-    fill_val = int(np.random.randint(0, 256))
-    out[y : y + erase_h, x : x + erase_w] = fill_val
-    return out
-
-
 def apply_augmentations(img: np.ndarray) -> np.ndarray:
     """Aplica como máximo una transformación que conserve la etiqueta."""
     transforms = (aug_brightness_contrast, aug_gaussian_blur, aug_motion_blur,

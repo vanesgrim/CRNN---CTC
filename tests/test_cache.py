@@ -43,7 +43,6 @@ class CacheTests(TestCase):
 
     def test_reset_clears_results_frequencies_and_counters(self):
         cache, _ = self.exercise("lfu", b"abaca")
-        self.assertGreater(cache.estimated_bytes(), 0)
         cache.reset()
         self.assertEqual(
             cache.stats(include_frequencies=True),

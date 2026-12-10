@@ -1,9 +1,11 @@
+import errno
 import functools
 import http.server
 import socketserver
 import sys
 import threading
 from pathlib import Path
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -12,7 +14,6 @@ if str(ROOT) not in sys.path:
 from kax import Kax, mem as kax_mem
 from src.dataset import VALID_EXTS, parse_label_from_filename
 from src.infer import PlateRecognizer, resolve_regex
-from src.utils import postprocess_plate
 
 
 def probar_disco(recognizer: PlateRecognizer, val_images: list[Path]) -> Path:
@@ -43,12 +44,15 @@ def probar_kax_memoria(recognizer: PlateRecognizer, img_path: Path, ref_plate: s
         res = recognizer.predict_from_kax_shm(kax_client, shm_name, pattern=pattern)
         modo = "kax.load_res + kax.getRes"
     except OSError as exc:
+        if exc.errno != errno.ENAMETOOLONG:
+            raise
         # En macOS, POSIX SharedMemory rechaza nombres >31 chars (ej. SHA-256); en Ubuntu funciona directo.
         print(f"  [Aviso macOS] kax.load_res reportó límite del SO ({exc}).")
         print("  Probando memoria compartida de kax con nombre corto (makeShm + getRes)...")
         raw_bytes = img_path.read_bytes()
-        shm_name = "placa_test_shm"
-        kax_client.makeShm(shm_name, len(raw_bytes))
+        shm_name = kax_client.makeShm(f"placa_{uuid4().hex[:16]}", len(raw_bytes))
+        if shm_name is None:
+            raise RuntimeError("Kax no pudo crear el segmento de memoria compartida.") from exc
         kax_mem.putDataToLocalSharedMemory(shm_name, raw_bytes, 0, len(raw_bytes))
         res = recognizer.predict_from_kax_shm(kax_client, shm_name, pattern=pattern)
         modo = "kax.makeShm + kax.getRes"
@@ -67,11 +71,6 @@ def probar_kax_memoria(recognizer: PlateRecognizer, img_path: Path, ref_plate: s
 
 def probar_cloud_http(recognizer: PlateRecognizer, img_path: Path, ref_plate: str):
     print("\n=== PRUEBA 3: Inferencia desde CLOUD (HTTP directo a RAM) ===")
-    handler = functools.partial(
-        http.server.SimpleHTTPRequestHandler,
-        directory=str(img_path.parent),
-    )
-
     # Servidor silencioso en un puerto libre temporal solo para probar HTTP -> bytes -> CRNN
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -94,20 +93,6 @@ def probar_cloud_http(recognizer: PlateRecognizer, img_path: Path, ref_plate: st
     print(f"  ¿Coincide 100% con disco ('{ref_plate}')?: {iguales}")
 
 
-def probar_regex():
-    print("\n=== PRUEBA 4: Validación por Expresiones Regulares (Paso 8) ===")
-    casos = [
-        ("1234BCD", "es_full", "Española completa (4 dígitos + 3 letras)"),
-        ("076YR", "es_full", "Parcial UC3M-LP contra formato español completo"),
-        ("076YR", "es_uc3m", "Parcial UC3M-LP contra formato UC3M-LP"),
-        ("XAA123A", "mx", "Formato común México"),
-        ("??99--", "es_uc3m", "Lectura ruidosa sin letras"),
-    ]
-    for texto, preset, desc in casos:
-        limpio, valido = postprocess_plate(texto, pattern=resolve_regex(preset))
-        print(f"  '{texto:8s}' -> limpio='{limpio:7s}' | preset={preset:7s} | válido={str(valido):5s} | {desc}")
-
-
 if __name__ == "__main__":
     val_dir = Path("data/raw/imgs/val")
     val_images = sorted(p for p in val_dir.iterdir() if p.suffix.lower() in VALID_EXTS)
@@ -120,4 +105,3 @@ if __name__ == "__main__":
 
     probar_kax_memoria(recognizer, img_muestra, ref_plate)
     probar_cloud_http(recognizer, img_muestra, ref_plate)
-    probar_regex()

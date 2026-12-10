@@ -13,10 +13,13 @@ estimación de confianza y el resultado de una comprobación opcional de formato
 | `src/evaluate.py` | Evalúa un checkpoint y escribe predicciones, métricas y errores por tipo. |
 | `src/cache.py` | Implementa FIFO y LFU en RAM y mide las operaciones de la caché. |
 | `scripts/benchmark_cache.py` | Compara cachés en CPU y guarda CSV y gráficas de aciertos, tiempos y ocupación. |
-| `scripts/paso3_etiquetas_y_alfabeto.py`, `paso3c_prueba_aumentos.py` | Inspeccionan etiquetas y muestran ejemplos de aumentos. |
-| `scripts/paso6_prueba_ctc_y_metricas.py`, `paso7_prueba_sobreajuste.py` | Diagnostican la decodificación, las métricas y el aprendizaje de un lote pequeño. |
-| `scripts/paso8_prueba_inferencia.py`, `paso8b_prueba_kax_cloud.py` | Verifican rutas de inferencia y la integración con Kax. |
-| `scripts/paso9_benchmark_memoria_buffer.py`, `paso10_streaming_buffer_pool.py` | Conservan los experimentos de memoria, buffering, streaming y nube. |
+| `scripts/audit_dataset.py` | Diagnóstico de las etiquetas, caracteres y proporciones. Lee los recortes existentes. |
+| `scripts/preview_augmentations.py` | Genera una vista de los aumentos en `data/processed/debug/aumentos/`. |
+| `scripts/check_overfitting.py` | Diagnóstico de aprendizaje en un lote fijo. |
+| `scripts/check_inference_sources.py` | Compara disco, Kax SHM y HTTP local. |
+| `scripts/test_kax_cloud.py` | Prueba una subida, descarga, inferencia y limpieza en Kax Cloud. |
+| `scripts/benchmark_memory.py` | Compara RAM, disco, Kax SHM y Cloud e incluye buffering. |
+| `scripts/benchmark_streaming.py` | Mide streaming con bloques reutilizables en RAM y SHM y reciclaje de cuota en Kax Cloud. |
 | `tests/test_cache.py`, `tests/test_model.py` | Comprueban caché, escenarios, geometría, salida del modelo y alineación CTC. |
 | `data/raw/`, `checkpoints/`, `results/` | Contienen, respectivamente, el dataset local, los pesos locales y los resultados. |
 
@@ -38,6 +41,9 @@ desde las escenas originales.
 8. El postprocesamiento limpia el texto y puede comprobarlo con una expresión regular. La confianza es el producto de los máximos no blancos, un indicador heurístico que depende de la longitud del camino.
 
 ## Entrenar y usar
+
+Los archivos de `src/` son el núcleo del modelo. Los diagnósticos y
+experimentos de `scripts/` son opcionales para entrenar y reconocer placas.
 
 PyTorch ejecuta la red, OpenCV y NumPy procesan imágenes, Requests abre URLs,
 Kax conecta SHM y Cloud, y Matplotlib genera las gráficas.
@@ -81,6 +87,22 @@ bajo `results/cache/`. `ocupacion.csv` registra la capacidad usada desde la
 solicitud cero. `mediciones.csv` y `resumen.csv` contienen los aciertos, fallos,
 tasa de aciertos y tiempos medios de lectura, escritura, hit y miss. Se conservan
 los experimentos y resultados anteriores.
+
+## Diagnósticos y experimentos de memoria
+
+```bash
+python scripts/audit_dataset.py
+python scripts/preview_augmentations.py
+python scripts/check_overfitting.py
+python scripts/check_inference_sources.py
+python scripts/test_kax_cloud.py
+python scripts/benchmark_memory.py --out results/memoria_nueva.json
+python scripts/benchmark_streaming.py --skip-cloud --out results/streaming_nuevo.json
+```
+
+Los modos de nube usan `KAX_REGISTRY_URL`, `KAX_STORAGE_URL`, `KAX_BROKER`
+y, si aplica, `KAX_PORT`. Guarda cada corrida en una ruta de salida nueva.
+El [README principal](README.md) incluye los parámetros de los experimentos originales.
 
 ## Hallazgos de la revisión
 

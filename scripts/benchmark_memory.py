@@ -19,17 +19,10 @@ if str(ROOT) not in sys.path:
 
 import cv2
 import numpy as np
-import torch
 from kax import Kax
 
 from src.infer import PlateRecognizer, resolve_regex
-
-
-def sync_device(device: torch.device) -> None:
-    if device.type == "cuda":
-        torch.cuda.synchronize()
-    elif device.type == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "synchronize"):
-        torch.mps.synchronize()
+from src.utils import extract_hashes, fetch_kax_cloud_segment, sync_device
 
 
 def format_size_label(target_kb: int) -> str:
@@ -65,33 +58,6 @@ def summarize_metrics(
         "total_p95_ms": round(float(np.percentile(tot_arr, 95)), 2),
         "integrity_pct": round(100.0 * integrity_ok / max(1, total_runs), 2),
     }
-
-
-def extract_hashes(metadata: Any) -> list[str]:
-    hashes: list[str] = []
-    if isinstance(metadata, dict):
-        resources = metadata.get("resources")
-        if isinstance(resources, list):
-            for item in resources:
-                if isinstance(item, dict) and item.get("hash"):
-                    hashes.append(str(item["hash"]))
-                elif isinstance(item, str) and item:
-                    hashes.append(item)
-        if not hashes and metadata.get("hash"):
-            hashes.append(str(metadata["hash"]))
-    elif isinstance(metadata, list):
-        for item in metadata:
-            if isinstance(item, dict) and item.get("hash"):
-                hashes.append(str(item["hash"]))
-            elif isinstance(item, str) and item:
-                hashes.append(item)
-    seen = set()
-    unique: list[str] = []
-    for h in hashes:
-        if h not in seen:
-            seen.add(h)
-            unique.append(h)
-    return unique
 
 
 def build_payload_file(base_bytes: bytes, target_kb: int, out_path: Path) -> tuple[int, int]:
@@ -139,16 +105,6 @@ def verify_and_infer(
     res = recognizer.predict_from_bgr(decoded, pattern=pattern)
     sync_device(recognizer.device)
     return res["plate"] == expected_plate
-
-
-def fetch_kax_cloud_segment(client: Kax, hash_id: str) -> bytes:
-    data = client.download_from_cloud(hash_id)
-    if isinstance(data, (bytes, bytearray, memoryview)) and len(data) > 0:
-        return bytes(data)
-    raw = client.getRes(hash_id)
-    if raw is None or len(raw) == 0:
-        raise RuntimeError(f"download_from_cloud('{hash_id}') no devolvió bytes ni cargó SHM.")
-    return bytes(raw)
 
 
 def run_buffer_experiment(
