@@ -15,6 +15,7 @@ import numpy as np
 import requests
 import torch
 
+from src.cache import CACHE_POLICIES, RecognitionCache, image_cache_key
 from src.dataset import NUM_CLASSES, preprocess_plate
 from src.model import CRNN
 from src.utils import greedy_decode, postprocess_plate
@@ -59,7 +60,15 @@ class PlateRecognizer:
         self,
         weights_path: str | Path = "checkpoints/crnn_best.pt",
         device: torch.device | None = None,
+        *,
+        cache_policy: str = "none",
+        cache_capacity: int = 32,
     ):
+        if cache_policy not in CACHE_POLICIES:
+            raise ValueError(f"Política de caché inválida: {cache_policy}")
+        self.cache = (
+            None if cache_policy == "none" else RecognitionCache(cache_policy, cache_capacity)
+        )
         self.device = device or get_device()
         self.weights_path = Path(weights_path)
         if not self.weights_path.exists():
@@ -70,16 +79,26 @@ class PlateRecognizer:
         self.model.load_state_dict(state_dict)
         self.model.eval()
 
-    @torch.no_grad()
     def predict_from_bgr(
         self,
         img_bgr: np.ndarray,
         pattern: str | None = None,
         two_lines: bool | None = None,
     ) -> dict[str, Any]:
-        """Núcleo único: recibe una placa BGR en RAM y devuelve texto, confianza, validez y latencia."""
+        """Reconoce una placa BGR y mide la latencia de la solicitud completa."""
         t0 = time.perf_counter()
+        if self.cache is None:
+            result = self._predict(img_bgr, pattern, two_lines)
+        else:
+            key = image_cache_key(img_bgr, pattern, two_lines)
+            result = self.cache.get_or_compute(key, lambda: self._predict(img_bgr, pattern, two_lines))
+        result["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        return result
 
+    @torch.no_grad()
+    def _predict(
+        self, img_bgr: np.ndarray, pattern: str | None, two_lines: bool | None
+    ) -> dict[str, Any]:
         h, w = img_bgr.shape[:2]
         is_two_lines = (w / h) < 1.6 if two_lines is None else two_lines
 
@@ -90,14 +109,12 @@ class PlateRecognizer:
         raw_text, confidence = greedy_decode(logits.cpu())[0]
         cleaned_text, is_valid = postprocess_plate(raw_text, pattern=pattern)
 
-        latency_ms = (time.perf_counter() - t0) * 1000.0
         return {
             "plate": cleaned_text,
             "raw": raw_text,
             "confidence": round(confidence, 4),
             "valid_format": is_valid,
             "two_lines": is_two_lines,
-            "latency_ms": round(latency_ms, 2),
         }
 
     # --- Adaptador 1: Bytes en RAM ---
@@ -204,10 +221,14 @@ def main():
     parser.add_argument("--storage-url", default="http://localhost:5070/api")
     parser.add_argument("--broker", default="localhost")
     parser.add_argument("--port", type=int, default=1883)
+    parser.add_argument("--cache-policy", choices=CACHE_POLICIES, default="none")
+    parser.add_argument("--cache-capacity", type=int, default=32)
     args = parser.parse_args()
 
     pattern = resolve_regex(args.regex)
-    recognizer = PlateRecognizer(weights_path=args.weights)
+    recognizer = PlateRecognizer(
+        weights_path=args.weights, cache_policy=args.cache_policy, cache_capacity=args.cache_capacity
+    )
 
     if args.source == "disk":
         res = recognizer.predict_from_disk(args.input, pattern=pattern)

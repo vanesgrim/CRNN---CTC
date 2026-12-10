@@ -3,3 +3,4 @@ opencv-python
 numpy
 requests
 kax==0.1.10
+matplotlib

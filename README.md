@@ -55,7 +55,7 @@ export KAX_PORT="1883"
 
 ### A. Prueba individual de inferencia local
 ```bash
-python src/infer.py --image data/raw/imgs/val/00014_AN-07_6_YR.jpg --weights checkpoints/crnn_best.pt
+python src/infer.py --source disk --input data/raw/imgs/val/00014_AN-07_6_YR.jpg --weights checkpoints/crnn_best.pt
 ```
 
 ### B. Prueba individual de `kax` Cloud
@@ -101,3 +101,58 @@ Todos los resultados se guardan automáticamente en formato JSON dentro de `resu
 * `results/benchmark_memoria_buffer.json`
 * `results/benchmark_3gb_pool_intermitente.json`
 * `results/benchmark_cloud_reciclaje.json`
+
+## Caché de resultados de reconocimiento
+
+`PlateRecognizer` guarda en RAM los resultados del reconocimiento durante la vida de la instancia.
+La clave SHA-256 incluye los píxeles BGR, las dimensiones, el tipo de dato, la expresión regular
+y la opción de placa de dos líneas. Cada reconocedor trabaja con su propio modelo y caché.
+
+- `none` (predeterminada) ejecuta el modelo en cada solicitud y omite el cálculo de la clave.
+- `fifo` elimina la entrada que se insertó primero cuando se agota la capacidad.
+- `lfu` elimina la entrada con menos accesos desde su inserción. En un empate, elimina la primera en llegar.
+
+```python
+recognizer = PlateRecognizer(cache_policy="lfu", cache_capacity=32)
+# Reutiliza la misma instancia para procesar varias imágenes.
+result = recognizer.predict_from_bgr(image)
+print(recognizer.cache.stats(include_frequencies=True))
+recognizer.cache.reset()
+```
+
+La CLI de inferencia admite `--cache-policy` y `--cache-capacity`. Una invocación que procesa una
+sola imagen siempre empieza con la caché vacía. Los accesos con caché se serializan durante la
+consulta y, si hace falta, durante la inferencia. Así dos hilos que piden la misma entrada no
+ejecutan el modelo dos veces mientras esa entrada siga en caché. LFU examina las entradas al
+reemplazar, en orden de llegada.
+
+### Benchmark de caché
+
+Desde la raíz del repositorio, con las dependencias instaladas, ejecuta:
+
+```bash
+python -m unittest discover -s tests -v
+python scripts/benchmark_cache.py --capacities 16 32
+```
+
+Se usan los pesos `checkpoints/crnn_best.pt` y las imágenes de validación de
+`data/raw/imgs/val`. Puedes indicar otras rutas con `--weights` y `--val-dir`.
+Por defecto se hacen cinco repeticiones con 100 imágenes y 1,000 solicitudes.
+La secuencia se genera con una distribución Zipf truncada de exponente 1.
+La probabilidad de solicitar una imagen es proporcional a `1/rango` y la
+semilla fija permite reutilizar la misma secuencia en todas las pruebas.
+Cada prueba precarga las imágenes en RAM, calienta el modelo y empieza
+a medir con la caché vacía.
+
+Los CSV `mediciones.csv` y `resumen.csv` y las gráficas se guardan en una carpeta
+nueva bajo `results/cache/`. El resumen promedia las repeticiones. Se registran
+únicamente estas métricas:
+
+- **Hits** y **Miss** son los números de aciertos y fallos.
+- **Hit Rate** es `Hits / (Hits + Miss)`, en escala de 0 a 1.
+- **Tiempo de escritura** es el promedio en ms por inserción en RAM, con el reemplazo si corresponde.
+- **Tiempo de lectura** es el promedio en ms de todas las búsquedas en la tabla de caché, incluidas las que fallan.
+- **Tiempo en hit** y **tiempo en miss** son los promedios en ms de la solicitud completa. Incluyen el cálculo de la clave cuando se usa caché y la inferencia cuando hay un fallo.
+
+En la referencia sin caché, cada solicitud se contabiliza como miss. Los tiempos de
+lectura, escritura y hit se dejan vacíos cuando no hubo operaciones correspondientes.
