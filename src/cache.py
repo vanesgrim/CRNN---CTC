@@ -13,11 +13,12 @@ CACHE_POLICIES = ("none", "fifo", "lfu")
 
 
 def image_cache_key(
-    image: np.ndarray, pattern: str | None = None, two_lines: bool | None = None
+    image: np.ndarray, pattern: str | None = None, two_lines: bool | None = None,
+    preserve_aspect: bool = False,
 ) -> bytes:
     # La cabecera separa imágenes con los mismos bytes y distinta interpretación.
     contiguous = np.ascontiguousarray(image)
-    header = repr((image.shape, image.dtype, pattern, two_lines)).encode("utf-8")
+    header = repr((image.shape, image.dtype, pattern, two_lines, preserve_aspect)).encode("utf-8")
     digest = hashlib.sha256(len(header).to_bytes(8, "big"))
     digest.update(header)
     digest.update(memoryview(contiguous).cast("B") if contiguous.size else b"")

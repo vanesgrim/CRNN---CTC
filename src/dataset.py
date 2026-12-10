@@ -79,30 +79,29 @@ def aug_random_erasing(img: np.ndarray) -> np.ndarray:
 
 
 def apply_augmentations(img: np.ndarray) -> np.ndarray:
-    """Aplica aleatoriamente una combinación suave de los 6 aumentos durante entrenamiento."""
-    if np.random.rand() < 0.4:
-        img = aug_brightness_contrast(img)
-    if np.random.rand() < 0.2:
-        img = aug_gaussian_blur(img)
-    if np.random.rand() < 0.2:
-        img = aug_motion_blur(img)
-    if np.random.rand() < 0.2:
-        img = aug_gaussian_noise(img)
-    if np.random.rand() < 0.2:
-        img = aug_rotation(img)
-    if np.random.rand() < 0.15:
-        img = aug_random_erasing(img)
+    """Aplica como máximo una transformación que conserve la etiqueta."""
+    transforms = (aug_brightness_contrast, aug_gaussian_blur, aug_motion_blur,
+                  aug_gaussian_noise, aug_rotation)
+    if np.random.rand() < 0.5:
+        return transforms[np.random.randint(len(transforms))](img)
     return img
 
 
-def preprocess_plate(img_bgr: np.ndarray, two_lines: bool = False) -> torch.Tensor:
+def is_two_line_plate(img_bgr: np.ndarray) -> bool:
+    h, w = img_bgr.shape[:2]
+    return h >= 2 and w / h < 1.6
+
+
+def preprocess_plate(
+    img_bgr: np.ndarray, two_lines: bool = False, *, preserve_aspect: bool = False
+) -> torch.Tensor:
     """
     Convierte un recorte BGR al tensor (1, 32, 128) en escala de grises,
     conservando proporción con relleno negro a la derecha y normalizado en [-1, 1].
     """
     gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
 
-    if two_lines:
+    if two_lines and gray.shape[0] >= 2:
         h = gray.shape[0]
         top = gray[: h // 2, :]
         bottom = gray[h // 2 :, :]
@@ -110,20 +109,30 @@ def preprocess_plate(img_bgr: np.ndarray, two_lines: bool = False) -> torch.Tens
         gray = np.hstack([top[:h_min, :], bottom[:h_min, :]])
 
     h, w = gray.shape
-    new_w = min(128, max(1, int(round(w * (32.0 / h)))))
-    resized = cv2.resize(gray, (new_w, 32), interpolation=cv2.INTER_AREA)
+    if preserve_aspect:
+        scale = min(32 / h, 128 / w)
+        new_h = max(1, round(h * scale))
+        new_w = max(1, round(w * scale))
+    else:
+        new_h = 32
+        new_w = min(128, max(1, round(w * 32 / h)))
+    resized = cv2.resize(gray, (new_w, new_h), interpolation=cv2.INTER_AREA)
 
     canvas = np.zeros((32, 128), dtype=np.uint8)
-    canvas[:, :new_w] = resized
+    top = (32 - new_h) // 2
+    canvas[top:top + new_h, :new_w] = resized
 
     img_norm = (canvas.astype(np.float32) / 255.0 - 0.5) / 0.5
     return torch.from_numpy(img_norm).unsqueeze(0)  # Forma final: (1, 32, 128)
 
 
 class PlateDataset(Dataset):
-    def __init__(self, folder: str | Path, augment: bool = False):
+    def __init__(
+        self, folder: str | Path, augment: bool = False, *, preserve_aspect: bool = False
+    ):
         self.folder = Path(folder)
         self.augment = augment
+        self.preserve_aspect = preserve_aspect
         self.samples: list[tuple[Path, str]] = []
 
         for path in sorted(self.folder.iterdir()):
@@ -145,10 +154,9 @@ class PlateDataset(Dataset):
         if self.augment:
             img = apply_augmentations(img)
 
-        h, w = img.shape[:2]
-        two_lines = (w / h) < 1.6
-
-        tensor = preprocess_plate(img, two_lines=two_lines)
+        tensor = preprocess_plate(
+            img, two_lines=is_two_line_plate(img), preserve_aspect=self.preserve_aspect
+        )
         target = torch.tensor(encode_label(label), dtype=torch.long)
         return tensor, target, label
 

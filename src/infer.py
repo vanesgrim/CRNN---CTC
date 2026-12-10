@@ -16,7 +16,7 @@ import requests
 import torch
 
 from src.cache import CACHE_POLICIES, RecognitionCache, image_cache_key
-from src.dataset import NUM_CLASSES, preprocess_plate
+from src.dataset import NUM_CLASSES, is_two_line_plate, preprocess_plate
 from src.model import CRNN
 from src.utils import greedy_decode, postprocess_plate
 
@@ -75,8 +75,9 @@ class PlateRecognizer:
             raise FileNotFoundError(f"No se encontró el checkpoint: {self.weights_path}")
 
         self.model = CRNN(num_classes=NUM_CLASSES).to(self.device)
-        state_dict = torch.load(self.weights_path, map_location=self.device, weights_only=True)
-        self.model.load_state_dict(state_dict)
+        checkpoint = torch.load(self.weights_path, map_location=self.device, weights_only=True)
+        self._preserve_aspect = checkpoint.get("preserve_aspect", False)
+        self.model.load_state_dict(checkpoint.get("state_dict", checkpoint))
         self.model.eval()
 
     def predict_from_bgr(
@@ -90,7 +91,7 @@ class PlateRecognizer:
         if self.cache is None:
             result = self._predict(img_bgr, pattern, two_lines)
         else:
-            key = image_cache_key(img_bgr, pattern, two_lines)
+            key = image_cache_key(img_bgr, pattern, two_lines, self._preserve_aspect)
             result = self.cache.get_or_compute(key, lambda: self._predict(img_bgr, pattern, two_lines))
         result["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         return result
@@ -99,10 +100,11 @@ class PlateRecognizer:
     def _predict(
         self, img_bgr: np.ndarray, pattern: str | None, two_lines: bool | None
     ) -> dict[str, Any]:
-        h, w = img_bgr.shape[:2]
-        is_two_lines = (w / h) < 1.6 if two_lines is None else two_lines
+        is_two_lines = is_two_line_plate(img_bgr) if two_lines is None else two_lines
 
-        tensor = preprocess_plate(img_bgr, two_lines=is_two_lines)  # (1, 32, 128)
+        tensor = preprocess_plate(
+            img_bgr, two_lines=is_two_lines, preserve_aspect=self._preserve_aspect
+        )
         batch = tensor.unsqueeze(0).to(self.device)                 # (1, 1, 32, 128)
 
         logits = self.model(batch)                                  # (1, 32, 37)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 import time
 from pathlib import Path
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -112,16 +114,31 @@ def main():
     parser.add_argument("--epochs", type=int, default=50, help="Número de épocas (doc: 50-100)")
     parser.add_argument("--batch-size", type=int, default=64, help="Tamaño de lote (doc: 64-128)")
     parser.add_argument("--lr", type=float, default=1e-3, help="Tasa de aprendizaje inicial")
-    parser.add_argument("--out", default="checkpoints/crnn_best.pt", help="Ruta del mejor modelo")
+    parser.add_argument("--out", default="checkpoints/crnn_candidate.pt", help="Ruta nueva para el modelo")
+    parser.add_argument("--device", choices=("cpu", "mps", "cuda"), help="Por defecto, detección automática")
+    parser.add_argument("--seed", type=int, default=42, help="Semilla del entrenamiento")
     parser.add_argument("--no-augment", action="store_true", help="Desactiva aumentos en train")
     args = parser.parse_args()
 
-    device = get_device()
+    if min(args.epochs, args.batch_size) < 1 or not math.isfinite(args.lr) or args.lr <= 0:
+        parser.error("Épocas, tamaño de lote y tasa de aprendizaje deben ser positivos.")
+    device = torch.device(args.device) if args.device else get_device()
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
     out_path = Path(args.out)
+    if out_path.exists():
+        parser.error(f"Ya existe {out_path}. Elige una ruta nueva con --out.")
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    train_ds = PlateDataset(args.train_dir, augment=not args.no_augment)
-    val_ds = PlateDataset(args.val_dir, augment=False)
+    train_ds = PlateDataset(args.train_dir, augment=not args.no_augment, preserve_aspect=True)
+    val_ds = PlateDataset(args.val_dir, preserve_aspect=True)
+    for dataset in (train_ds, val_ds):
+        if not dataset:
+            parser.error(f"No hay placas etiquetadas en {dataset.folder}.")
+        for path, label in dataset.samples:
+            required_steps = len(label) + sum(a == b for a, b in zip(label, label[1:]))
+            if required_steps > 32:
+                parser.error(f"{path.name} requiere {required_steps} pasos CTC; el modelo da 32.")
 
     train_loader = DataLoader(
         train_ds,
@@ -145,7 +162,7 @@ def main():
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
 
-    best_cer = float("inf")
+    best_acc, best_cer = -1.0, float("inf")
 
     for epoch in range(1, args.epochs + 1):
         t0 = time.time()
@@ -160,9 +177,9 @@ def main():
         val_acc = val_metrics["plate_acc"]
 
         marca = ""
-        if val_cer < best_cer:
-            best_cer = val_cer
-            torch.save(model.state_dict(), out_path)
+        if (val_acc, -val_cer) > (best_acc, -best_cer):
+            best_acc, best_cer = val_acc, val_cer
+            torch.save({"state_dict": model.state_dict(), "preserve_aspect": True}, out_path)
             marca = " [MEJOR GUARDADO]"
 
         print(
@@ -180,7 +197,7 @@ def main():
             print("   Val ejemplos:", " | ".join(muestra))
 
     print("-" * 82)
-    print(f"Entrenamiento finalizado. Mejor ValCER: {best_cer*100:.2f}% | Pesos guardados en: {out_path}")
+    print(f"Checkpoint elegido: ValAcc {best_acc*100:.2f}% | CER {best_cer*100:.2f}% | {out_path}")
 
 
 if __name__ == "__main__":
