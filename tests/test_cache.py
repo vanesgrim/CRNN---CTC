@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 import torch
 
-from scripts.benchmark_cache import METRICS, build_zipf_sequence, run_trial
+from scripts.benchmark_cache import METRICS, build_sequence, build_zipf_sequence, run_trial
 from src.cache import RecognitionCache, image_cache_key
 from src.infer import PlateRecognizer
 
@@ -205,8 +205,13 @@ class WorkloadTests(TestCase):
             patch("src.infer.torch.load", return_value={}),
             patch("cv2.imread", side_effect=[dark, light, dark, light]),
         ):
-            cached = run_trial(spec)
-            baseline = run_trial({**spec, "policy": "none"})
+            cached_trial = run_trial(spec)
+            baseline_trial = run_trial({**spec, "policy": "none"})
+        self.assertEqual(cached_trial["predictions"], baseline_trial["predictions"])
+        self.assertEqual(cached_trial["occupancy"], [0, 1, 1, 1, 1])
+        self.assertEqual(baseline_trial["occupancy"], [0, 0, 0, 0, 0])
+        cached = cached_trial["metrics"]
+        baseline = baseline_trial["metrics"]
         self.assertEqual(set(cached), set(METRICS))
         self.assertEqual(set(baseline), set(METRICS))
         self.assertEqual((cached["hits"], cached["misses"], cached["hit_rate"]), (1, 3, 0.25))
@@ -216,3 +221,17 @@ class WorkloadTests(TestCase):
         for metric in ("read_ms", "write_ms", "hit_ms"):
             self.assertIsNone(baseline[metric])
         self.assertGreater(baseline["miss_ms"], 0)
+
+
+    def test_access_scenarios(self):
+        unique = build_sequence("sin_repeticion", 100, 125, 42)
+        self.assertEqual(len(unique), len(set(unique)))
+        self.assertEqual(len(unique), 100)
+        uniform = build_sequence("uniforme", 100, 125, 42)
+        self.assertEqual(len(uniform), 125)
+        self.assertLess(len(set(uniform)), 100)
+        frequent = build_sequence("frecuente", 100, 1000, 42)
+        self.assertEqual(sum(count for _, count in Counter(frequent).most_common(20)), 800)
+        cycle = build_sequence("ciclico", 10, 30, 42)
+        self.assertEqual(len(set(cycle[:10])), 10)
+        self.assertEqual(cycle, cycle[:10] * 3)
