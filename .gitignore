@@ -7,3 +7,4 @@ checkpoints/
 .DS_Store
 # Dataset local
 data/raw/
+data/synthetic/

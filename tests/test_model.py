@@ -1,9 +1,14 @@
+import random
+import tempfile
+from pathlib import Path
 from unittest import TestCase
 
+import cv2
 import numpy as np
 import torch
 
-from src.dataset import CHAR_TO_IDX, NUM_CLASSES, is_two_line_plate, preprocess_plate
+from scripts.generate_synthetic import draw_plate, generate
+from src.dataset import CHAR_TO_IDX, NUM_CLASSES, PlateDataset, is_two_line_plate, preprocess_plate
 from src.infer import resolve_regex
 from src.model import CRNN
 from src.train import compute_ctc_loss
@@ -58,3 +63,33 @@ class ModelTests(TestCase):
         self.assertEqual(postprocess_plate(" 076-yr ", resolve_regex("es_uc3m")), ("076YR", True))
         self.assertEqual(postprocess_plate("076YR", resolve_regex("es_full")), ("076YR", False))
         self.assertEqual(postprocess_plate("??99--", resolve_regex("es_uc3m")), ("99", False))
+
+
+
+class SyntheticPlateTests(TestCase):
+    def test_generation_reuses_dataset_labels_and_seed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            train = root / "train"
+            train.mkdir()
+            photo = np.full((75, 290, 3), 200, dtype=np.uint8)
+            cv2.imwrite(str(train / "1_AN-99_9_AA.jpg"), photo)
+            cv2.imwrite(str(train / "2_AN-GI18_9P_.jpg"), photo)
+            generate(train, root / "first", 8, 42, root / "grid.png")
+            generate(train, root / "second", 12, 42)
+            dataset = PlateDataset(root / "first", preserve_aspect=True)
+            self.assertEqual(len(dataset), 8)
+            self.assertTrue((root / "grid.png").is_file())
+            self.assertTrue((root / "first" / "distribucion.csv").is_file())
+            for index, (path, label) in enumerate(dataset.samples):
+                self.assertIn(len(label), (5, 6))
+                self.assertEqual(path.read_bytes(), (root / "second" / path.name).read_bytes())
+                image, target, decoded = dataset[index]
+                self.assertEqual(tuple(image.shape), (1, 32, 128))
+                self.assertEqual(decoded, label)
+                self.assertEqual(target.tolist(), [CHAR_TO_IDX[ch] for ch in label])
+
+    def test_rendering_preserves_layout_for_inference_heuristic(self):
+        for two_lines in (False, True):
+            image, _ = draw_plate("44_3X_M", two_lines, random.Random(42), np.random.default_rng(42))
+            self.assertEqual(is_two_line_plate(image), two_lines)

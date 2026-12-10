@@ -165,3 +165,68 @@ nueva bajo `results/cache/`. El resumen promedia las repeticiones. Se registran
 
 En la referencia sin caché, cada solicitud se contabiliza como miss. Los tiempos de
 lectura, escritura y hit se dejan vacíos cuando no hubo operaciones correspondientes.
+
+## Entrenamiento con placas sintéticas
+
+El generador aprende los formatos en los 2,056 recortes reales de entrenamiento
+de UC3M-LP. Las placas modernas conservan sus posiciones de dígitos y letras.
+En las provinciales se mantienen los bloques de letras observados y se varían
+los dígitos. Los guiones bajos se dibujan como máscaras grises y se omiten de
+la etiqueta, igual que en los datos reales.
+
+El muestreo reserva aproximadamente el 6 % para letras con menos de 25
+apariciones en entrenamiento y con un formato válido observado y una parte para repeticiones compatibles. Las placas
+de dos renglones se basan en recortes estrechos con dos filas respaldadas por
+las anotaciones. OpenCV dibuja los caracteres con Hershey Simplex, una
+aproximación a la tipografía estrecha del dataset. Cada imagen recibe como
+máximo una transformación geométrica y un efecto de imagen durante la generación.
+
+```bash
+python scripts/generate_synthetic.py --count 500 --seed 42 --preview data/synthetic/vista_500.png
+python scripts/generate_synthetic.py --count 1000 --seed 42
+python scripts/generate_synthetic.py --count 2000 --seed 42
+```
+
+Cada corrida escribe una carpeta nueva bajo `data/synthetic/` y un
+`distribucion.csv` con las frecuencias reales, sintéticas y combinadas de los
+36 caracteres. Con la misma semilla, los primeros recortes de los conjuntos
+grandes coinciden con los de los conjuntos pequeños. `--out-dir` permite
+elegir un destino nuevo. La cuadrícula PNG va fuera de la carpeta de recortes
+para que el cargador no la cuente como placa.
+
+### Comparación en MPS
+
+Todos los entrenamientos comienzan desde cero con la misma semilla, 100 épocas,
+lotes de 64 y LR inicial de 0.001. La validación conserva las 491 placas reales.
+Sin `--synthetic-dir`, se usan únicamente imágenes reales. Con esa opción,
+`--synthetic-count` selecciona los primeros recortes generados en orden de índice.
+Se mantienen la arquitectura, el criterio de checkpoint y los aumentos del
+entrenamiento para ambos orígenes.
+
+```bash
+mkdir -p results/synthetic_comparison
+python -u src/train.py --device mps --epochs 100 --batch-size 64 --lr 0.001 --seed 42 \
+  --out checkpoints/crnn_real_100.pt | tee results/synthetic_comparison/train_real_100.log
+
+for n in 500 1000 2000; do
+  python -u src/train.py --device mps --epochs 100 --batch-size 64 --lr 0.001 --seed 42 \
+    --synthetic-dir "data/synthetic/$n" --synthetic-count "$n" \
+    --out "checkpoints/crnn_synthetic_$n.pt" | tee "results/synthetic_comparison/train_$n.log"
+done
+
+for model in crnn_real_100 crnn_synthetic_500 crnn_synthetic_1000 crnn_synthetic_2000; do
+  python src/evaluate.py --weights "checkpoints/$model.pt" \
+    --out-dir "results/synthetic_comparison/$model"
+done
+```
+
+Compara la exactitud por placa, el CER, las ediciones y la latencia en
+`eval_summary.json`. `by_character` da el total y el porcentaje de apariciones
+correctas según el alineamiento de ediciones. Un valor nulo indica que ese
+carácter no aparece en la validación. `by_repeated_reference` separa las placas
+con caracteres iguales consecutivos en su etiqueta. `by_plate_layout` usa la
+heurística de renglones habitual. Los registros `train_*.log` contienen
+TrainLoss y ValLoss. Para interpretar la comparación, las cuatro
+configuraciones hacen 33, 40, 48 y 64 actualizaciones por época. Usa el mismo
+equipo y dispositivo para comparar latencia y contrasta la evolución de
+entrenamiento y validación para examinar la generalización.

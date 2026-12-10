@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
 import numpy as np
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader
+from torch.utils.data import ConcatDataset, DataLoader
 
 from src.dataset import NUM_CLASSES, PlateDataset, ctc_collate_fn
 from src.model import CRNN
@@ -109,11 +109,15 @@ def main():
     parser.add_argument("--out", default="checkpoints/crnn_candidate.pt", help="Ruta nueva para el modelo")
     parser.add_argument("--device", choices=("cpu", "mps", "cuda"), help="Por defecto, detección automática")
     parser.add_argument("--seed", type=int, default=42, help="Semilla del entrenamiento")
+    parser.add_argument("--synthetic-dir", type=Path, help="Carpeta opcional de recortes sintéticos")
+    parser.add_argument("--synthetic-count", type=int, help="Cantidad que se agrega; por defecto, toda la carpeta")
     parser.add_argument("--no-augment", action="store_true", help="Desactiva aumentos en train")
     args = parser.parse_args()
 
     if min(args.epochs, args.batch_size) < 1 or not math.isfinite(args.lr) or args.lr <= 0:
         parser.error("Épocas, tamaño de lote y tasa de aprendizaje deben ser positivos.")
+    if args.synthetic_count is not None and (args.synthetic_count < 1 or not args.synthetic_dir):
+        parser.error("--synthetic-count requiere --synthetic-dir y una cantidad positiva.")
     device = torch.device(args.device) if args.device else get_device()
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
@@ -124,7 +128,28 @@ def main():
 
     train_ds = PlateDataset(args.train_dir, augment=not args.no_augment, preserve_aspect=True)
     val_ds = PlateDataset(args.val_dir, preserve_aspect=True)
-    for dataset in (train_ds, val_ds):
+    if any("_SYN-" in path.stem for path, _ in val_ds.samples):
+        parser.error("La validación debe contener solo placas reales.")
+    datasets = [train_ds, val_ds]
+    training = train_ds
+    synthetic_count = 0
+    if args.synthetic_dir:
+        raw = (ROOT / "data/raw").resolve()
+        synthetic_dir = args.synthetic_dir.resolve()
+        if synthetic_dir == raw or raw in synthetic_dir.parents or not synthetic_dir.is_dir():
+            parser.error("--synthetic-dir debe ser una carpeta existente fuera de data/raw.")
+        synthetic_ds = PlateDataset(synthetic_dir, augment=not args.no_augment, preserve_aspect=True)
+        synthetic_count = args.synthetic_count if args.synthetic_count is not None else len(synthetic_ds)
+        if not 0 < synthetic_count <= len(synthetic_ds):
+            parser.error(f"La carpeta contiene {len(synthetic_ds)} imágenes sintéticas utilizables.")
+        synthetic_ds.samples = synthetic_ds.samples[:synthetic_count]
+        real_paths = {path.resolve() for dataset in datasets for path, _ in dataset.samples}
+        if any(path.resolve() in real_paths for path, _ in synthetic_ds.samples):
+            parser.error("La carpeta sintética comparte archivos con entrenamiento o validación real.")
+        datasets.append(synthetic_ds)
+        training = ConcatDataset([train_ds, synthetic_ds])
+
+    for dataset in datasets:
         if not dataset:
             parser.error(f"No hay placas etiquetadas en {dataset.folder}.")
         for path, label in dataset.samples:
@@ -133,7 +158,7 @@ def main():
                 parser.error(f"{path.name} requiere {required_steps} pasos CTC; el modelo da 32.")
 
     train_loader = DataLoader(
-        train_ds,
+        training,
         batch_size=args.batch_size,
         shuffle=True,
         collate_fn=ctc_collate_fn,
@@ -145,7 +170,10 @@ def main():
         collate_fn=ctc_collate_fn,
     )
 
-    print(f"Dispositivo: {device} | Train: {len(train_ds)} placas | Val: {len(val_ds)} placas")
+    print(
+        f"Dispositivo: {device} | Train: {len(train_ds)} reales + {synthetic_count} sintéticas | "
+        f"Val: {len(val_ds)} reales | Actualizaciones/época: {len(train_loader)}"
+    )
     print(f"Épocas: {args.epochs} | Batch: {args.batch_size} | LR inicial: {args.lr} | Aumentos: {not args.no_augment}")
     print("-" * 82)
 

@@ -16,7 +16,7 @@ if str(ROOT) not in sys.path:
 import cv2
 import numpy as np
 
-from src.dataset import VALID_EXTS, parse_label_from_filename
+from src.dataset import ALPHABET, VALID_EXTS, parse_label_from_filename
 from src.infer import PlateRecognizer, resolve_regex
 from src.utils import sync_device
 
@@ -114,6 +114,8 @@ def main():
     sub_counter: Counter[tuple[str, str]] = Counter()
     del_counter: Counter[str] = Counter()
     ins_counter: Counter[str] = Counter()
+    occurrences = Counter()
+    repeated = {"plates": 0, "exact_matches": 0, "edits": 0, "characters": 0}
     by_lines = {False: {"total": 0, "exact": 0}, True: {"total": 0, "exact": 0}}
 
     total_S = total_D = total_I = total_N = 0
@@ -139,6 +141,13 @@ def main():
         S, D, I, subs, dels, ins = align_edits(real, pred)
         dist = S + D + I
         is_exact = dist == 0
+
+        occurrences.update(real)
+        if any(a == b for a, b in zip(real, real[1:])):
+            repeated["plates"] += 1
+            repeated["exact_matches"] += int(is_exact)
+            repeated["edits"] += dist
+            repeated["characters"] += len(real)
 
         total_S += S
         total_D += D
@@ -195,6 +204,24 @@ def main():
     num_params = sum(p.numel() for p in recognizer.model.parameters())
     ckpt_mb = Path(args.weights).stat().st_size / (1024 * 1024)
 
+    substituted = Counter()
+    for (real_ch, _), count in sub_counter.items():
+        substituted[real_ch] += count
+    by_character = {}
+    for ch in ALPHABET:
+        total = occurrences[ch]
+        correct = total - substituted[ch] - del_counter[ch]
+        by_character[ch] = {
+            "total": total, "correct": correct,
+            "recall_pct": round(100 * correct / total, 2) if total else None,
+        }
+    repeated["accuracy_pct"] = (
+        round(100 * repeated["exact_matches"] / repeated["plates"], 2) if repeated["plates"] else None
+    )
+    repeated["cer_pct"] = (
+        round(100 * repeated["edits"] / repeated["characters"], 2) if repeated["characters"] else None
+    )
+
     summary = {
         "model": {
             "weights": str(args.weights),
@@ -212,6 +239,7 @@ def main():
         "metrics": {
             "plate_accuracy_pct": round(plate_acc * 100.0, 2),
             "exact_matches": exact_matches,
+            "incorrect_matches": total_plates - exact_matches,
             "cer_pct": round(cer * 100.0, 2),
             "char_accuracy_pct": round(char_acc * 100.0, 2),
             "substitutions_S": total_S,
@@ -219,6 +247,8 @@ def main():
             "insertions_I": total_I,
             "regex_valid_pct": round((regex_valid_count / total_plates) * 100.0, 2),
         },
+        "by_character": by_character,
+        "by_repeated_reference": repeated,
         "error_distribution": {
             "0_errors_exact": edit_dist_hist[0],
             "1_error": edit_dist_hist[1],

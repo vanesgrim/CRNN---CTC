@@ -7,12 +7,13 @@ estimación de confianza y el resultado de una comprobación opcional de formato
 |---|---|
 | `src/dataset.py` | Lee las etiquetas de los nombres, prepara las imágenes y arma los lotes CTC. |
 | `src/model.py` | Define la CNN tipo VGG, la conversión a secuencia, las dos BiLSTM y el clasificador. |
-| `src/train.py` | Entrena con Adam y decaimiento coseno. Guarda el checkpoint de mayor exactitud por placa, con desempate por menor CER. |
+| `src/train.py` | Entrena con recortes reales y, opcionalmente, sintéticos. Usa Adam y decaimiento coseno. Guarda el checkpoint de mayor exactitud por placa, con desempate por menor CER. |
 | `src/utils.py` | Decodifica CTC, valida el formato y calcula exactitud y CER. |
 | `src/infer.py` | Carga los pesos y reconoce imágenes desde RAM, disco, URL, Kax SHM o Kax Cloud. |
 | `src/evaluate.py` | Evalúa un checkpoint y escribe predicciones, métricas y errores por tipo. |
 | `src/cache.py` | Implementa FIFO y LFU en RAM y mide las operaciones de la caché. |
 | `scripts/benchmark_cache.py` | Compara cachés en CPU y guarda CSV y gráficas de aciertos, tiempos y ocupación. |
+| `scripts/generate_synthetic.py` | Genera placas etiquetadas, una cuadrícula opcional y frecuencias de caracteres. |
 | `scripts/audit_dataset.py` | Diagnóstico de las etiquetas, caracteres y proporciones. Lee los recortes existentes. |
 | `scripts/preview_augmentations.py` | Genera una vista de los aumentos en `data/processed/debug/aumentos/`. |
 | `scripts/check_overfitting.py` | Diagnóstico de aprendizaje en un lote fijo. |
@@ -112,3 +113,23 @@ El [README principal](README.md) incluye los parámetros de los experimentos ori
 - La evaluación de referencia en CPU quedó en 74.13 % (364/491) y 10.29 % de CER. La exactitud fue 22.58 % en los 31 recortes estrechos y 77.61 % en los restantes.
 - El informe anterior de `results/eval_summary.json` registra 76.37 % de exactitud y 9.85 % de CER. Los recortes clasificados como dos renglones obtuvieron 29.03 %, frente a 79.57 % en los restantes. Esa evaluación del checkpoint y la exactitud final de 73.5 % reportada durante el entrenamiento corresponden a mediciones distintas.
 - Una predicción con un solo error cuenta como placa incorrecta. Un CER menor puede coexistir con una exactitud por placa inferior. El blanco puede dominar al principio del entrenamiento y un carácter doble puede perderse si el camino voraz omite el blanco intermedio. La brecha entre las pérdidas de entrenamiento y validación sugiere riesgo de sobreajuste. Estas hipótesis se deben contrastar con el entrenamiento nuevo.
+
+
+## Datos sintéticos
+
+`scripts/generate_synthetic.py` toma las frecuencias y formatos de los recortes
+reales de entrenamiento. Dibuja placas con OpenCV, da más oportunidades a
+letras escasas dentro de formatos observados y mantiene las máscaras
+`_` fuera de la etiqueta. Guarda los datos y `distribucion.csv` en
+`data/synthetic/<cantidad>/`, una carpeta local ignorada por Git.
+
+```bash
+python scripts/generate_synthetic.py --count 500 --seed 42 --preview data/synthetic/vista_500.png
+python src/train.py --device mps --epochs 100 --synthetic-dir data/synthetic/500   --synthetic-count 500 --out checkpoints/crnn_synthetic_500.pt
+python src/evaluate.py --weights checkpoints/crnn_synthetic_500.pt --out-dir results/eval_synthetic_500
+```
+
+El entrenamiento agrega las placas sintéticas al conjunto real y utiliza el
+mismo lector de imágenes y etiquetas. Se mantienen las 491 placas reales de
+validación. El [README principal](README.md#comparación-en-mps) contiene los
+comandos para comparar los cuatro tamaños de entrenamiento.
