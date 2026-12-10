@@ -5,3 +5,5 @@ checkpoints/
 *.pt
 *.pth
 .DS_Store
+# Dataset local
+data/raw/
