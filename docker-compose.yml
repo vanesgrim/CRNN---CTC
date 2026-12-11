@@ -8,6 +8,6 @@ services:
       - ./results/virtualization/docker:/app/results/virtualization/docker
     command:
       - --weights
-      - checkpoints/${CHECKPOINT:-crnn_candidato_100.pt}
+      - checkpoints/${CHECKPOINT:-crnn_synthetic_2000.pt}
       - --out-dir
       - results/virtualization/docker

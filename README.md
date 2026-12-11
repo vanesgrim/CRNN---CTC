@@ -247,7 +247,7 @@ bibliotecas nativas y backends de PyTorch distintos aun con la misma versión.
 python -m pip install -r requirements.txt torch==2.15.0 opencv-python==5.1.0.95 \
   numpy==2.5.5 requests==2.34.2 matplotlib==3.11.2
 
-export CHECKPOINT=crnn_candidato_100.pt
+export CHECKPOINT=crnn_synthetic_2000.pt
 python -B scripts/benchmark_cache.py --policies lfu --scenarios frecuente \
   --capacities 32 --images 100 --requests 1000 --repeats 5 --warmup 10 \
   --seed 42 --threads 1 --weights "checkpoints/$CHECKPOINT" \
