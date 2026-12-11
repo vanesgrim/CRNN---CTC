@@ -12,7 +12,6 @@ if str(ROOT) not in sys.path:
 
 import cv2
 import numpy as np
-import requests
 import torch
 
 from src.cache import CACHE_POLICIES, RecognitionCache, image_cache_key
@@ -50,7 +49,7 @@ class PlateRecognizer:
 
     def __init__(
         self,
-        weights_path: str | Path = "checkpoints/crnn_best.pt",
+        weights_path: str | Path = "checkpoints/crnn_synthetic_2000.pt",
         device: torch.device | None = None,
         *,
         cache_policy: str = "none",
@@ -80,6 +79,7 @@ class PlateRecognizer:
     ) -> dict[str, Any]:
         """Reconoce una placa BGR y mide la latencia de la solicitud completa."""
         t0 = time.perf_counter()
+        # La referencia ejecuta la red directamente y evita calcular el hash.
         if self.cache is None:
             result = self._predict(img_bgr, pattern, two_lines)
         else:
@@ -111,7 +111,7 @@ class PlateRecognizer:
             "two_lines": is_two_lines,
         }
 
-    # --- Adaptador 1: Bytes en RAM ---
+    # Decodifica una imagen ya cargada en RAM.
     def predict_from_bytes(
         self,
         raw_bytes: bytes | bytearray | memoryview,
@@ -122,7 +122,7 @@ class PlateRecognizer:
         result["source"] = "memory_bytes"
         return result
 
-    # --- Adaptador 2: Disco local ---
+    # Lee un recorte desde el disco.
     def predict_from_disk(
         self,
         image_path: str | Path,
@@ -136,113 +136,20 @@ class PlateRecognizer:
         result["source"] = f"disk:{path.name}"
         return result
 
-    # --- Adaptador 3: Memoria compartida con Kax ---
-    def predict_from_kax_shm(
-        self,
-        kax_client: Any,
-        shm_name: str,
-        pattern: str | None = None,
-    ) -> dict[str, Any]:
-        """Lee los bytes crudos desde memoria compartida gestionada por Kax sin tocar el disco."""
-        raw_bytes = kax_client.getRes(shm_name)
-        if raw_bytes is None:
-            raise KeyError(f"No se encontró el segmento en memoria compartida de Kax: '{shm_name}'")
-        result = self.predict_from_bytes(raw_bytes, pattern=pattern)
-        result["source"] = f"kax_shm:{shm_name}"
-        return result
-
-    # --- Adaptador 4A: Cloud vía HTTP/HTTPS directo ---
-    def predict_from_url(
-        self,
-        url: str,
-        pattern: str | None = None,
-        timeout: float = 10.0,
-    ) -> dict[str, Any]:
-        """Descarga la imagen por red directo a RAM (sin archivos temporales)."""
-        resp = requests.get(url, timeout=timeout)
-        resp.raise_for_status()
-        result = self.predict_from_bytes(resp.content, pattern=pattern)
-        result["source"] = f"cloud_http:{url}"
-        return result
-
-    # --- Adaptador 4B: Cloud vía Kax Storage Client ---
-    def predict_from_kax_cloud(
-        self,
-        kax_client: Any,
-        hash_id: str,
-        pattern: str | None = None,
-    ) -> dict[str, Any]:
-        """Descarga la imagen desde el servicio cloud de Kax usando su hash_id."""
-        payload = kax_client.download_from_cloud(hash_id)
-
-        if isinstance(payload, (bytes, bytearray, memoryview)):
-            result = self.predict_from_bytes(payload, pattern=pattern)
-        elif isinstance(payload, (str, Path)) and Path(payload).exists():
-            result = self.predict_from_disk(payload, pattern=pattern)
-        else:
-            # Si download_from_cloud depositó los datos en SHM bajo hash_id, los leemos de ahí
-            shm_bytes = kax_client.getRes(hash_id)
-            if shm_bytes is None:
-                raise RuntimeError(
-                    f"download_from_cloud('{hash_id}') no devolvió bytes ni cargó el segmento en SHM."
-                )
-            result = self.predict_from_bytes(shm_bytes, pattern=pattern)
-
-        result["source"] = f"kax_cloud:{hash_id}"
-        return result
-
 
 def main():
-    parser = argparse.ArgumentParser(description="Inferencia ALPR desde disco, kax SHM o cloud")
-    parser.add_argument(
-        "--source",
-        choices=["disk", "kax_shm", "url", "kax_cloud"],
-        required=True,
-        help="Origen de la imagen",
-    )
-    parser.add_argument(
-        "--input",
-        required=True,
-        help="Ruta local (disk), nombre/hash SHM (kax_shm), URL (url) o hash_id (kax_cloud)",
-    )
-    parser.add_argument("--weights", default="checkpoints/crnn_best.pt", help="Ruta al checkpoint .pt")
-    parser.add_argument(
-        "--regex",
-        default="es_uc3m",
-        help="Preset (es_full, es_uc3m, mx, any) o expresión regular personalizada",
-    )
-    parser.add_argument("--registry-url", default="http://localhost:5060/api")
-    parser.add_argument("--storage-url", default="http://localhost:5070/api")
-    parser.add_argument("--broker", default="localhost")
-    parser.add_argument("--port", type=int, default=1883)
+    parser = argparse.ArgumentParser(description="Reconoce una matrícula desde un archivo local")
+    parser.add_argument("--input", required=True, help="Ruta local de la imagen")
+    parser.add_argument("--weights", default="checkpoints/crnn_synthetic_2000.pt")
+    parser.add_argument("--regex", default="es_uc3m", help="Formato predefinido o expresión regular")
     parser.add_argument("--cache-policy", choices=CACHE_POLICIES, default="none")
     parser.add_argument("--cache-capacity", type=int, default=32)
     args = parser.parse_args()
 
-    pattern = resolve_regex(args.regex)
     recognizer = PlateRecognizer(
         weights_path=args.weights, cache_policy=args.cache_policy, cache_capacity=args.cache_capacity
     )
-
-    if args.source == "disk":
-        res = recognizer.predict_from_disk(args.input, pattern=pattern)
-    elif args.source == "url":
-        res = recognizer.predict_from_url(args.input, pattern=pattern)
-    else:
-        from kax import Kax
-
-        kax_client = Kax(
-            registry_url=args.registry_url,
-            storage_url=args.storage_url,
-            broker=args.broker,
-            port=args.port,
-        )
-        if args.source == "kax_shm":
-            res = recognizer.predict_from_kax_shm(kax_client, args.input, pattern=pattern)
-        else:
-            res = recognizer.predict_from_kax_cloud(kax_client, args.input, pattern=pattern)
-
-    print(res)
+    print(recognizer.predict_from_disk(args.input, pattern=resolve_regex(args.regex)))
 
 
 if __name__ == "__main__":

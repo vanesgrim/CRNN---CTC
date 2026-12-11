@@ -18,15 +18,15 @@ if str(ROOT) not in sys.path:
 
 CAPACITIES = (16, 32)
 POLICIES = ("none", "fifo", "lfu")
-SCENARIOS = ("sin_repeticion", "uniforme", "frecuente", "ciclico")
+SCENARIOS = ("uniforme", "zipf")
 METRICS = {
     "hits": "Hits",
     "misses": "Miss",
-    "hit_rate": "Hit Rate (proporción)",
+    "hit_rate": "Hit Rate",
     "write_ms": "Tiempo medio de escritura (ms)",
     "read_ms": "Tiempo medio de lectura (ms)",
     "hit_ms": "Tiempo medio en hit (ms)",
-    "miss_ms": "Tiempo medio en miss (ms)",
+    "miss_ms": "Tiempo medio en miss o directo (ms)",
 }
 
 
@@ -67,26 +67,12 @@ def build_zipf_sequence(num_images: int, num_requests: int, seed: int) -> list[i
 
 
 def build_sequence(scenario: str, num_images: int, num_requests: int, seed: int) -> list[int]:
-    rng = random.Random(seed)
-    pool = list(range(num_images))
-    if scenario == "sin_repeticion":
-        return rng.sample(pool, min(num_requests, num_images))
+    # Ambos patrones muestrean con reemplazo sobre el mismo conjunto de imágenes.
+    if scenario == "uniforme":
+        return random.Random(seed).choices(range(num_images), k=num_requests)
     if scenario == "zipf":
         return build_zipf_sequence(num_images, num_requests, seed)
-    if scenario == "uniforme":
-        return rng.choices(pool, k=num_requests)
-    if scenario == "frecuente" and num_images >= 2:
-        rng.shuffle(pool)
-        hot_count = max(1, round(num_images * 0.2))
-        hot_requests = round(num_requests * 0.8)
-        sequence = rng.choices(pool[:hot_count], k=hot_requests)
-        sequence += rng.choices(pool[hot_count:], k=num_requests - hot_requests)
-        rng.shuffle(sequence)
-        return sequence
-    if scenario == "ciclico":
-        rng.shuffle(pool)
-        return [pool[index % num_images] for index in range(num_requests)]
-    raise ValueError(f"No se puede construir el escenario {scenario} con {num_images} imágenes.")
+    raise ValueError(f"Distribución desconocida: {scenario}")
 
 
 def run_trial(spec: dict) -> dict:
@@ -97,6 +83,7 @@ def run_trial(spec: dict) -> dict:
 
     torch.set_num_threads(spec["threads"])
     cv2.setNumThreads(1)
+    # Precarga y calentamiento quedan fuera de las mediciones.
     images = [cv2.imread(path) for path in spec["paths"]]
     if any(image is None for image in images):
         raise RuntimeError("No se pudieron precargar todas las imágenes seleccionadas.")
@@ -147,10 +134,11 @@ def run_trial(spec: dict) -> dict:
         if stats["hits"] != hits or stats["misses"] != misses:
             raise RuntimeError("Los contadores de caché e inferencia no coinciden.")
         write_ms, read_ms = cache.mean_io_ms()
+    # Sin caché, miss_ms conserva el tiempo de procesamiento directo como referencia.
     metrics = {
-        "hits": hits,
-        "misses": misses,
-        "hit_rate": hits / (hits + misses),
+        "hits": hits if cache is not None else None,
+        "misses": misses if cache is not None else None,
+        "hit_rate": hits / (hits + misses) if cache is not None else None,
         "write_ms": write_ms,
         "read_ms": read_ms,
         "hit_ms": statistics.mean(hit_latencies) if hits else None,
@@ -260,7 +248,7 @@ def plot_results(out_dir: Path, rows: list[dict], occupancy: list[dict]) -> None
 def main() -> None:
     parser = argparse.ArgumentParser(description="Benchmark CRNN-CTC sin caché, FIFO y LFU")
     parser.add_argument("--val-dir", type=Path, default=Path("data/raw/imgs/val"))
-    parser.add_argument("--weights", type=Path, default=Path("checkpoints/crnn_best.pt"))
+    parser.add_argument("--weights", type=Path, default=Path("checkpoints/crnn_synthetic_2000.pt"))
     parser.add_argument("--images", type=positive_int, default=100)
     parser.add_argument("--requests", type=positive_int, default=1000)
     parser.add_argument("--capacities", type=positive_int, nargs="+", default=CAPACITIES)
@@ -268,7 +256,7 @@ def main() -> None:
     parser.add_argument("--warmup", type=positive_int, default=10)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--threads", type=positive_int, default=1)
-    parser.add_argument("--scenarios", choices=(*SCENARIOS, "zipf"), nargs="+", default=SCENARIOS)
+    parser.add_argument("--scenarios", choices=SCENARIOS, nargs="+", default=SCENARIOS)
     parser.add_argument("--policies", choices=POLICIES, nargs="+", default=POLICIES)
     parser.add_argument("--regex", default="es_uc3m")
     parser.add_argument("--out-dir", type=Path, default=Path("results/cache"))
@@ -283,21 +271,14 @@ def main() -> None:
         parser.error("Instala matplotlib para generar las gráficas: python -m pip install matplotlib")
 
     scenarios = list(dict.fromkeys(args.scenarios))
-    limit = max(args.images, args.requests) if "sin_repeticion" in scenarios else args.images
-    paths = load_sample(args.val_dir, limit, args.seed)
+    paths = load_sample(args.val_dir, args.images, args.seed)
     if len(paths) < args.images:
         parser.error(f"Hay {len(paths)} imágenes distintas; reduce --images.")
-    if "frecuente" in scenarios and args.images < 2:
-        parser.error("El escenario frecuente requiere al menos dos imágenes.")
     sequences = {
-        scenario: build_sequence(
-            scenario, len(paths) if scenario == "sin_repeticion" else args.images,
-            args.requests, args.seed,
-        )
+        scenario: build_sequence(scenario, args.images, args.requests, args.seed)
         for scenario in scenarios
     }
-    if "sin_repeticion" in sequences and len(sequences["sin_repeticion"]) < args.requests:
-        print(f"Sin repetición: se usarán {len(sequences['sin_repeticion'])} solicitudes únicas.")
+    # La referencia se mide una vez por repetición, sin capacidad de caché.
     capacities = sorted(set(args.capacities))
     policies = tuple(policy for policy in POLICIES if policy in args.policies)
     configs = [("none", 0)] if "none" in policies else []
@@ -311,16 +292,16 @@ def main() -> None:
     )
     (out_dir / "config.json").write_text(json.dumps(metadata, default=str, indent=2), encoding="utf-8")
 
+    # Cada prueba usa un proceso nuevo y recibe la misma lista de solicitudes.
     rows = []
     occupancy = []
     for scenario, sequence in sequences.items():
-        trial_paths = paths if scenario == "sin_repeticion" else paths[:args.images]
         for repeat in range(1, args.repeats + 1):
             trials = {}
             for policy, capacity in rng.sample(configs, len(configs)):
                 print(f"{scenario}: repetición {repeat}/{args.repeats}, {policy}, capacidad {capacity}", flush=True)
                 trials[policy, capacity] = isolated_trial({
-                    "paths": trial_paths, "sequence": sequence, "policy": policy,
+                    "paths": paths, "sequence": sequence, "policy": policy,
                     "capacity": capacity, "weights": str(args.weights),
                     "threads": args.threads, "regex": args.regex, "warmup": args.warmup,
                 })

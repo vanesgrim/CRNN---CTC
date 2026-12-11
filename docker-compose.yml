@@ -7,6 +7,8 @@ services:
       - ./checkpoints:/app/checkpoints:ro
       - ./results/virtualization/docker:/app/results/virtualization/docker
     command:
+      - --scenarios
+      - zipf
       - --weights
       - checkpoints/${CHECKPOINT:-crnn_synthetic_2000.pt}
       - --out-dir

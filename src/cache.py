@@ -71,7 +71,8 @@ class RecognitionCache:
                 start = perf_counter_ns()
             if len(self._entries) == self.capacity:
                 if self.policy == "lfu":
-                    victim = min(self._entries, key=lambda item: self._entries[item][1]) # ineficiente pero simple
+                    # min conserva el primer elemento en los empates del dict.
+                    victim = min(self._entries, key=lambda item: self._entries[item][1])
                 else:
                     victim = next(iter(self._entries))
                 del self._entries[victim]
@@ -88,7 +89,7 @@ class RecognitionCache:
             stats = {
                 "hits": self._hits,
                 "misses": self._misses,
-                "evictions": self._evictions, # replacements
+                "evictions": self._evictions,
                 "size": len(self._entries),
             }
             if include_frequencies and self.policy == "lfu":

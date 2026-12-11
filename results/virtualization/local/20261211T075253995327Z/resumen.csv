@@ -1,0 +1,2 @@
+scenario,policy,capacity,repeats,hits,misses,hit_rate,write_ms,read_ms,hit_ms,miss_ms
+zipf,lfu,32,5,689,311,0.689,0.004708513183279743,0.0001372798,0.04861829201741655,5.294260650160772

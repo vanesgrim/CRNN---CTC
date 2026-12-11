@@ -1,0 +1,10 @@
+ProductName:		macOS
+ProductVersion:		26.6.1
+BuildVersion:		25G76
+arm64
+      Chip: Apple M4
+      Total Number of Cores: 10 (4 Performance and 6 Efficiency)
+      Memory: 16 GB
+3.12.16
+{'torch': '2.15.0', 'opencv-python': '5.1.0.95', 'numpy': '2.5.5', 'matplotlib': '3.11.2'}
+SHA-256 de los hashes ordenados de las 100 imágenes: a304eb8281005fc3d9238678f166357fecc9c4a3a17e468e6928fa7bb1244e7d

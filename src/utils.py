@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from typing import Any
 
 import torch
 import torch.nn.functional as F
@@ -123,27 +122,3 @@ def evaluate_predictions(preds: list[str], targets: list[str]) -> dict[str, floa
         "plate_acc": exact_matches / len(targets),
         "cer": total_edits / max(1, total_chars),
     }
-
-
-def extract_hashes(metadata: Any) -> list[str]:
-    resources = metadata.get("resources") if isinstance(metadata, dict) else metadata
-    hashes = []
-    if isinstance(resources, list):
-        for item in resources:
-            if isinstance(item, dict) and item.get("hash"):
-                hashes.append(str(item["hash"]))
-            elif isinstance(item, str) and item:
-                hashes.append(item)
-    if not hashes and isinstance(metadata, dict) and metadata.get("hash"):
-        hashes.append(str(metadata["hash"]))
-    return list(dict.fromkeys(hashes))
-
-
-def fetch_kax_cloud_segment(client: Any, hash_id: str) -> bytes:
-    data = client.download_from_cloud(hash_id)
-    if isinstance(data, (bytes, bytearray, memoryview)) and len(data) > 0:
-        return bytes(data)
-    raw = client.getRes(hash_id)
-    if raw is None or len(raw) == 0:
-        raise RuntimeError(f"download_from_cloud('{hash_id}') no devolvió bytes ni cargó SHM.")
-    return bytes(raw)
