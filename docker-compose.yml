@@ -1,0 +1,13 @@
+services:
+  benchmark:
+    build: .
+    platform: linux/arm64
+    volumes:
+      - ./data/raw/imgs/val:/app/data/raw/imgs/val:ro
+      - ./checkpoints:/app/checkpoints:ro
+      - ./results/virtualization/docker:/app/results/virtualization/docker
+    command:
+      - --weights
+      - checkpoints/${CHECKPOINT:-crnn_candidato_100.pt}
+      - --out-dir
+      - results/virtualization/docker

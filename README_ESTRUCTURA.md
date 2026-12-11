@@ -133,3 +133,16 @@ El entrenamiento agrega las placas sintéticas al conjunto real y utiliza el
 mismo lector de imágenes y etiquetas. Se mantienen las 491 placas reales de
 validación. El [README principal](README.md#comparación-en-mps) contiene los
 comandos para comparar los cuatro tamaños de entrenamiento.
+
+## Docker para el experimento LFU
+
+| Archivo | Función |
+|---|---|
+| `Dockerfile` | Instala Python y las dependencias, y ejecuta el benchmark existente en CPU. |
+| `docker-compose.yml` | Define un servicio ARM64 y monta validación, pesos y resultados. |
+| `.dockerignore` | Limita el contexto de construcción al código necesario y a `requirements.txt`. |
+
+`benchmark_cache.py --policies lfu` selecciona LFU. El
+[README principal](README.md#lfu-en-macos-y-docker) muestra cómo usar los mismos
+parámetros y checkpoint en ambos entornos. Los resultados se guardan por
+separado en `results/virtualization/`.

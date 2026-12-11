@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 CAPACITIES = (16, 32)
+POLICIES = ("none", "fifo", "lfu")
 SCENARIOS = ("sin_repeticion", "uniforme", "frecuente", "ciclico")
 METRICS = {
     "hits": "Hits",
@@ -234,19 +235,24 @@ def plot_results(out_dir: Path, rows: list[dict], occupancy: list[dict]) -> None
     )
     for ax, scenario in zip(axes[0], scenarios):
         traces = defaultdict(list)
-        # FIFO y LFU insertan las mismas entradas hasta llenar la caché.
-        # Después reemplazan una entrada por otra, sin cambiar la ocupación.
-        for row in occupancy:
-            if row["scenario"] == scenario and row["repeat"] == 1 and row["policy"] == "fifo":
-                traces[row["capacity"]].append(row["occupancy_pct"])
-        for capacity, values in traces.items():
-            ax.step(range(len(values)), values, where="post", label=f"{capacity} (FIFO y LFU)")
+        policies = tuple(dict.fromkeys(
+            row["policy"] for row in rows if row["scenario"] == scenario and row["capacity"]
+        ))
+        # Las cachés de igual capacidad tienen la misma ocupación.
+        if policies:
+            for row in occupancy:
+                if row["scenario"] == scenario and row["repeat"] == 1 and row["policy"] == policies[0]:
+                    traces[row["capacity"]].append(row["occupancy_pct"])
+            label = " y ".join(policy.upper() for policy in policies)
+            for capacity, values in traces.items():
+                ax.step(range(len(values)), values, where="post", label=f"{capacity} ({label})")
         ax.set_title(scenario.replace("_", " "))
         ax.set_xlabel("Solicitudes completadas")
         ax.set_ylim(0, 105)
         ax.grid(axis="y", alpha=0.2)
     axes[0, 0].set_ylabel("Ocupación de caché (%)")
-    axes[0, -1].legend()
+    if axes[0, -1].lines:
+        axes[0, -1].legend()
     fig.savefig(out_dir / "ocupacion.png", dpi=150)
     plt.close(fig)
 
@@ -263,6 +269,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--threads", type=positive_int, default=1)
     parser.add_argument("--scenarios", choices=(*SCENARIOS, "zipf"), nargs="+", default=SCENARIOS)
+    parser.add_argument("--policies", choices=POLICIES, nargs="+", default=POLICIES)
     parser.add_argument("--regex", default="es_uc3m")
     parser.add_argument("--out-dir", type=Path, default=Path("results/cache"))
     args = parser.parse_args()
@@ -292,7 +299,9 @@ def main() -> None:
     if "sin_repeticion" in sequences and len(sequences["sin_repeticion"]) < args.requests:
         print(f"Sin repetición: se usarán {len(sequences['sin_repeticion'])} solicitudes únicas.")
     capacities = sorted(set(args.capacities))
-    configs = [("none", 0)] + [(policy, size) for size in capacities for policy in ("fifo", "lfu")]
+    policies = tuple(policy for policy in POLICIES if policy in args.policies)
+    configs = [("none", 0)] if "none" in policies else []
+    configs += [(policy, size) for size in capacities for policy in policies if policy != "none"]
     rng = random.Random(args.seed)
     out_dir = args.out_dir / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     out_dir.mkdir(parents=True, exist_ok=False)
@@ -315,10 +324,10 @@ def main() -> None:
                     "capacity": capacity, "weights": str(args.weights),
                     "threads": args.threads, "regex": args.regex, "warmup": args.warmup,
                 })
-            baseline = trials["none", 0]["predictions"]
+            baseline = trials.get(("none", 0))
             for policy, capacity in configs:
                 trial = trials[policy, capacity]
-                if trial["predictions"] != baseline:
+                if baseline is not None and trial["predictions"] != baseline["predictions"]:
                     raise RuntimeError(f"Reconocimiento distinto de la referencia: {scenario}, {policy}, {capacity}.")
                 fields = dict(scenario=scenario, policy=policy, capacity=capacity, repeat=repeat)
                 rows.append({**fields, **trial["metrics"]})

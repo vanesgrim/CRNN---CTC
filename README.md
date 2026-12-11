@@ -230,3 +230,72 @@ TrainLoss y ValLoss. Para interpretar la comparación, las cuatro
 configuraciones hacen 33, 40, 48 y 64 actualizaciones por época. Usa el mismo
 equipo y dispositivo para comparar latencia y contrasta la evolución de
 entrenamiento y validación para examinar la generalización.
+
+## LFU en macOS y Docker
+
+`Dockerfile` prepara Python 3.12.16 en Debian y fija las versiones principales
+del benchmark. `docker-compose.yml` ejecuta un servicio Linux ARM64 con
+validación y checkpoints de solo lectura y resultados en una carpeta del host.
+`.dockerignore` solo permite los archivos de código necesarios y
+`requirements.txt`. El entrenamiento se sigue ejecutando en macOS.
+
+Usa Python 3.12.16 en el entorno local. Instala las mismas versiones de las
+dependencias principales que usa la imagen. Linux y macOS pueden usar ruedas,
+bibliotecas nativas y backends de PyTorch distintos aun con la misma versión.
+
+```bash
+python -m pip install -r requirements.txt torch==2.15.0 opencv-python==5.1.0.95 \
+  numpy==2.5.5 requests==2.34.2 matplotlib==3.11.2
+
+export CHECKPOINT=crnn_candidato_100.pt
+python -B scripts/benchmark_cache.py --policies lfu --scenarios frecuente \
+  --capacities 32 --images 100 --requests 1000 --repeats 5 --warmup 10 \
+  --seed 42 --threads 1 --weights "checkpoints/$CHECKPOINT" \
+  --out-dir results/virtualization/local
+
+# Con Docker Desktop abierto
+docker compose build
+docker compose run --rm benchmark
+```
+
+Ambas corridas usan CPU, un hilo de PyTorch y uno de OpenCV, y generan las
+mismas métricas y gráficas. El benchmark crea subcarpetas con fecha bajo
+`results/virtualization/local/` y `results/virtualization/docker/`.
+Cambia `CHECKPOINT` por el nombre de otro archivo en `checkpoints/` antes de
+ejecutar ambas corridas.
+
+Comprueba que los SHA-256 coincidan y anota el hardware, las versiones y los
+recursos que Docker Desktop asigna a la VM. Usa esos datos para interpretar
+las diferencias de tiempo entre macOS y Linux.
+
+```bash
+shasum -a 256 "checkpoints/$CHECKPOINT"
+docker compose run --rm --entrypoint sha256sum benchmark "checkpoints/$CHECKPOINT"
+
+sw_vers
+system_profiler SPHardwareDataType
+python --version
+python -m pip show torch opencv-python numpy requests matplotlib
+docker info --format '{{.OSType}}/{{.Architecture}} | CPU={{.NCPU}} | RAM={{.MemTotal}} bytes'
+docker compose run --rm --entrypoint python benchmark --version
+docker compose run --rm --entrypoint pip benchmark show torch opencv-python numpy requests matplotlib
+```
+
+Selecciona las dos carpetas fechadas de la comparación. Verifica en
+`config.json` que `paths`, `sequences`, `warmup`, `threads` y `seed`
+coincidan. Comprueba los conteos y la ocupación antes de comparar los cuatro
+tiempos de `resumen.csv`.
+
+```bash
+local_run=results/virtualization/local/FECHA_LOCAL
+docker_run=results/virtualization/docker/FECHA_DOCKER
+python -c 'import json, sys; from pathlib import Path; a, b = [json.loads((Path(p) / "config.json").read_text()) for p in sys.argv[1:]]; a.pop("out_dir"); b.pop("out_dir"); assert a == b, "Cambió la configuración o la secuencia"' "$local_run" "$docker_run"
+diff -u <(cut -d, -f1-7 "$local_run/mediciones.csv") \
+        <(cut -d, -f1-7 "$docker_run/mediciones.csv")
+diff -u "$local_run/ocupacion.csv" "$docker_run/ocupacion.csv"
+```
+
+Si los conteos difieren, revisa primero los archivos seleccionados, las
+secuencias y la decodificación de imágenes. El contenedor se elimina al
+terminar con `--rm`. Puedes interrumpirlo con Ctrl+C y retirar recursos de
+Compose con `docker compose down`. Los resultados permanecen en el host.
