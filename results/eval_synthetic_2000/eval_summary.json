@@ -1,0 +1,361 @@
+{
+  "model": {
+    "weights": "checkpoints/crnn_synthetic_2000.pt",
+    "checkpoint_mb": 31.32,
+    "parameters": 8199653,
+    "device": "mps"
+  },
+  "dataset": {
+    "val_dir": "data/raw/imgs/val",
+    "total_plates": 491,
+    "total_chars_N": 2458,
+    "regex_preset": "es_uc3m",
+    "regex_pattern": "^[0-9]{1,4}[A-Z]{1,3}$"
+  },
+  "metrics": {
+    "plate_accuracy_pct": 83.1,
+    "exact_matches": 408,
+    "incorrect_matches": 83,
+    "cer_pct": 7.65,
+    "char_accuracy_pct": 92.35,
+    "substitutions_S": 153,
+    "deletions_D": 29,
+    "insertions_I": 6,
+    "regex_valid_pct": 96.54
+  },
+  "by_character": {
+    "0": {
+      "total": 139,
+      "correct": 129,
+      "recall_pct": 92.81
+    },
+    "1": {
+      "total": 143,
+      "correct": 137,
+      "recall_pct": 95.8
+    },
+    "2": {
+      "total": 137,
+      "correct": 127,
+      "recall_pct": 92.7
+    },
+    "3": {
+      "total": 137,
+      "correct": 129,
+      "recall_pct": 94.16
+    },
+    "4": {
+      "total": 149,
+      "correct": 137,
+      "recall_pct": 91.95
+    },
+    "5": {
+      "total": 149,
+      "correct": 142,
+      "recall_pct": 95.3
+    },
+    "6": {
+      "total": 149,
+      "correct": 138,
+      "recall_pct": 92.62
+    },
+    "7": {
+      "total": 161,
+      "correct": 154,
+      "recall_pct": 95.65
+    },
+    "8": {
+      "total": 154,
+      "correct": 147,
+      "recall_pct": 95.45
+    },
+    "9": {
+      "total": 154,
+      "correct": 141,
+      "recall_pct": 91.56
+    },
+    "A": {
+      "total": 4,
+      "correct": 3,
+      "recall_pct": 75.0
+    },
+    "B": {
+      "total": 54,
+      "correct": 49,
+      "recall_pct": 90.74
+    },
+    "C": {
+      "total": 58,
+      "correct": 52,
+      "recall_pct": 89.66
+    },
+    "D": {
+      "total": 57,
+      "correct": 52,
+      "recall_pct": 91.23
+    },
+    "E": {
+      "total": 0,
+      "correct": 0,
+      "recall_pct": null
+    },
+    "F": {
+      "total": 49,
+      "correct": 44,
+      "recall_pct": 89.8
+    },
+    "G": {
+      "total": 51,
+      "correct": 47,
+      "recall_pct": 92.16
+    },
+    "H": {
+      "total": 53,
+      "correct": 51,
+      "recall_pct": 96.23
+    },
+    "I": {
+      "total": 0,
+      "correct": 0,
+      "recall_pct": null
+    },
+    "J": {
+      "total": 53,
+      "correct": 51,
+      "recall_pct": 96.23
+    },
+    "K": {
+      "total": 39,
+      "correct": 38,
+      "recall_pct": 97.44
+    },
+    "L": {
+      "total": 34,
+      "correct": 30,
+      "recall_pct": 88.24
+    },
+    "M": {
+      "total": 62,
+      "correct": 53,
+      "recall_pct": 85.48
+    },
+    "N": {
+      "total": 47,
+      "correct": 42,
+      "recall_pct": 89.36
+    },
+    "O": {
+      "total": 0,
+      "correct": 0,
+      "recall_pct": null
+    },
+    "P": {
+      "total": 53,
+      "correct": 44,
+      "recall_pct": 83.02
+    },
+    "Q": {
+      "total": 0,
+      "correct": 0,
+      "recall_pct": null
+    },
+    "R": {
+      "total": 43,
+      "correct": 38,
+      "recall_pct": 88.37
+    },
+    "S": {
+      "total": 57,
+      "correct": 52,
+      "recall_pct": 91.23
+    },
+    "T": {
+      "total": 46,
+      "correct": 44,
+      "recall_pct": 95.65
+    },
+    "U": {
+      "total": 0,
+      "correct": 0,
+      "recall_pct": null
+    },
+    "V": {
+      "total": 42,
+      "correct": 37,
+      "recall_pct": 88.1
+    },
+    "W": {
+      "total": 45,
+      "correct": 38,
+      "recall_pct": 84.44
+    },
+    "X": {
+      "total": 47,
+      "correct": 45,
+      "recall_pct": 95.74
+    },
+    "Y": {
+      "total": 56,
+      "correct": 53,
+      "recall_pct": 94.64
+    },
+    "Z": {
+      "total": 36,
+      "correct": 32,
+      "recall_pct": 88.89
+    }
+  },
+  "by_repeated_reference": {
+    "plates": 169,
+    "exact_matches": 138,
+    "edits": 73,
+    "characters": 848,
+    "accuracy_pct": 81.66,
+    "cer_pct": 8.61
+  },
+  "error_distribution": {
+    "0_errors_exact": 408,
+    "1_error": 42,
+    "2_errors": 8,
+    "3_or_more_errors": 33
+  },
+  "confidence": {
+    "mean_correct": 0.8761,
+    "median_correct": 0.9708,
+    "mean_wrong": 0.5288,
+    "median_wrong": 0.4559
+  },
+  "by_plate_layout": {
+    "single_line": {
+      "total": 460,
+      "exact": 402,
+      "accuracy_pct": 87.39
+    },
+    "two_lines": {
+      "total": 31,
+      "exact": 6,
+      "accuracy_pct": 19.35
+    }
+  },
+  "latency": {
+    "warmup_runs": 10,
+    "mean_ms": 5.94,
+    "median_p50_ms": 5.45,
+    "p95_ms": 7.96,
+    "min_ms": 3.18,
+    "max_ms": 11.35,
+    "throughput_plates_per_sec": 168.3
+  },
+  "top_confusions": [
+    {
+      "real": "P",
+      "pred": "R",
+      "count": 5
+    },
+    {
+      "real": "6",
+      "pred": "8",
+      "count": 4
+    },
+    {
+      "real": "9",
+      "pred": "3",
+      "count": 4
+    },
+    {
+      "real": "4",
+      "pred": "9",
+      "count": 3
+    },
+    {
+      "real": "C",
+      "pred": "G",
+      "count": 3
+    },
+    {
+      "real": "3",
+      "pred": "2",
+      "count": 3
+    },
+    {
+      "real": "M",
+      "pred": "W",
+      "count": 3
+    },
+    {
+      "real": "9",
+      "pred": "1",
+      "count": 3
+    },
+    {
+      "real": "S",
+      "pred": "5",
+      "count": 2
+    },
+    {
+      "real": "8",
+      "pred": "9",
+      "count": 2
+    }
+  ],
+  "top_deletions": [
+    {
+      "char": "2",
+      "count": 4
+    },
+    {
+      "char": "0",
+      "count": 4
+    },
+    {
+      "char": "1",
+      "count": 4
+    },
+    {
+      "char": "W",
+      "count": 2
+    },
+    {
+      "char": "9",
+      "count": 2
+    },
+    {
+      "char": "4",
+      "count": 2
+    },
+    {
+      "char": "7",
+      "count": 2
+    },
+    {
+      "char": "P",
+      "count": 1
+    },
+    {
+      "char": "L",
+      "count": 1
+    },
+    {
+      "char": "6",
+      "count": 1
+    }
+  ],
+  "top_insertions": [
+    {
+      "char": "7",
+      "count": 3
+    },
+    {
+      "char": "1",
+      "count": 1
+    },
+    {
+      "char": "3",
+      "count": 1
+    },
+    {
+      "char": "2",
+      "count": 1
+    }
+  ]
+}

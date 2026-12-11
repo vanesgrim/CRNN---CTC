@@ -1,0 +1,182 @@
+{
+  "model": {
+    "weights": "checkpoints/crnn_candidato_100.pt",
+    "checkpoint_mb": 31.32,
+    "parameters": 8199653,
+    "device": "mps"
+  },
+  "dataset": {
+    "val_dir": "data/raw/imgs/val",
+    "total_plates": 491,
+    "total_chars_N": 2458,
+    "regex_preset": "es_uc3m",
+    "regex_pattern": "^[0-9]{1,4}[A-Z]{1,3}$"
+  },
+  "metrics": {
+    "plate_accuracy_pct": 77.8,
+    "exact_matches": 382,
+    "cer_pct": 9.68,
+    "char_accuracy_pct": 90.32,
+    "substitutions_S": 178,
+    "deletions_D": 50,
+    "insertions_I": 10,
+    "regex_valid_pct": 96.54
+  },
+  "error_distribution": {
+    "0_errors_exact": 382,
+    "1_error": 53,
+    "2_errors": 25,
+    "3_or_more_errors": 31
+  },
+  "confidence": {
+    "mean_correct": 0.877,
+    "median_correct": 0.9679,
+    "mean_wrong": 0.5548,
+    "median_wrong": 0.5217
+  },
+  "by_plate_layout": {
+    "single_line": {
+      "total": 460,
+      "exact": 376,
+      "accuracy_pct": 81.74
+    },
+    "two_lines": {
+      "total": 31,
+      "exact": 6,
+      "accuracy_pct": 19.35
+    }
+  },
+  "latency": {
+    "warmup_runs": 10,
+    "mean_ms": 4.95,
+    "median_p50_ms": 4.88,
+    "p95_ms": 6.9,
+    "min_ms": 3.16,
+    "max_ms": 11.2,
+    "throughput_plates_per_sec": 201.9
+  },
+  "top_confusions": [
+    {
+      "real": "C",
+      "pred": "G",
+      "count": 4
+    },
+    {
+      "real": "B",
+      "pred": "R",
+      "count": 4
+    },
+    {
+      "real": "3",
+      "pred": "0",
+      "count": 4
+    },
+    {
+      "real": "0",
+      "pred": "3",
+      "count": 4
+    },
+    {
+      "real": "5",
+      "pred": "6",
+      "count": 4
+    },
+    {
+      "real": "5",
+      "pred": "9",
+      "count": 4
+    },
+    {
+      "real": "R",
+      "pred": "B",
+      "count": 3
+    },
+    {
+      "real": "W",
+      "pred": "V",
+      "count": 3
+    },
+    {
+      "real": "W",
+      "pred": "M",
+      "count": 3
+    },
+    {
+      "real": "Y",
+      "pred": "V",
+      "count": 3
+    }
+  ],
+  "top_deletions": [
+    {
+      "char": "4",
+      "count": 5
+    },
+    {
+      "char": "M",
+      "count": 5
+    },
+    {
+      "char": "6",
+      "count": 4
+    },
+    {
+      "char": "9",
+      "count": 4
+    },
+    {
+      "char": "1",
+      "count": 3
+    },
+    {
+      "char": "8",
+      "count": 3
+    },
+    {
+      "char": "5",
+      "count": 3
+    },
+    {
+      "char": "D",
+      "count": 2
+    },
+    {
+      "char": "G",
+      "count": 2
+    },
+    {
+      "char": "B",
+      "count": 2
+    }
+  ],
+  "top_insertions": [
+    {
+      "char": "F",
+      "count": 3
+    },
+    {
+      "char": "9",
+      "count": 2
+    },
+    {
+      "char": "8",
+      "count": 1
+    },
+    {
+      "char": "5",
+      "count": 1
+    },
+    {
+      "char": "6",
+      "count": 1
+    },
+    {
+      "char": "0",
+      "count": 1
+    },
+    {
+      "char": "1",
+      "count": 1
+    }
+  ]
+}

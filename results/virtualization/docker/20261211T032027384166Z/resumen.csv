@@ -1,0 +1,2 @@
+scenario,policy,capacity,repeats,hits,misses,hit_rate,write_ms,read_ms,hit_ms,miss_ms
+frecuente,lfu,32,5,810,190,0.81,0.005811453684210526,0.0001388928,0.0442183024691358,33.879576402105265

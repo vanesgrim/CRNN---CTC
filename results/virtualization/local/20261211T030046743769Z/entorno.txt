@@ -1,0 +1,10 @@
+macOS 26.6.1 | arm64 | Apple M4 | 10 núcleos | 16 GB
+Python 3.12.16 | PyTorch y OpenCV: un hilo por trabajador
+torch 2.15.0
+opencv-python 5.1.0.95
+numpy 2.5.5
+requests 2.34.2
+matplotlib 3.11.2
+Checkpoint checkpoints/crnn_candidato_100.pt SHA-256: 6a48707a8cc372d9c48412ceab6e67c929dceeed8bea89d94bb9944625c53b38
+SHA-256 de los hashes binarios de las 100 imágenes en orden: a304eb8281005fc3d9238678f166357fecc9c4a3a17e468e6928fa7bb1244e7d
+Docker: daemon inaccesible en esta ejecución; no se midió el contenedor.
